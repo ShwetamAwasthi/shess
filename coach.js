@@ -94,7 +94,7 @@
     const sub = st.subtitles[ply];
     if (!sub) return;
     if (sub.aiText && !force) {
-      $('subtitle-text').textContent = sub.aiText;
+      window.App.setBubble(sub.aiText);
       speak(sub.aiText);
       return;
     }
@@ -104,7 +104,7 @@
     const side = sub.color === 'w' ? 'White' : 'Black';
 
     $('bot-avatar').classList.add('speaking');
-    $('subtitle-text').textContent = `${sub.text} (Shess Bot thinking...)`;
+    window.App.setBubble(`${sub.text} (Shess Bot thinking...)`);
 
     const sys = [
       'You are Shess, a sharp, friendly chess coach avatar speaking beside the board.',
@@ -120,11 +120,11 @@
       sub.aiText = reply;
       window.App.saveAnalysisCache();
       if (st.ply === ply) {
-        $('subtitle-text').textContent = reply;
+        window.App.setBubble(reply);
         speak(reply);
       }
     } catch (err) {
-      if (st.ply === ply) $('subtitle-text').textContent = `${sub.text} (${err.message})`;
+      if (st.ply === ply) window.App.setBubble(`${sub.text} (${err.message})`);
     } finally {
       $('bot-avatar').classList.remove('speaking');
     }
@@ -137,7 +137,7 @@
     if (!sub) { setMood('idle'); return; }
 
     setMood(sub.cls);
-    $('subtitle-text').textContent = sub.aiText || sub.text;
+    window.App.setBubble(sub.aiText || sub.text);
 
     if (sub.aiText) {
       if (autoOn) speak(sub.aiText);
