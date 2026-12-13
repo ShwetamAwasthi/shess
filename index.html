@@ -21,15 +21,21 @@
 
   <!-- Inline Shess Bot Coach Bar (Never covers the board) -->
   <section class="coach-bar">
-    <div id="bot-avatar" class="avatar mood-idle" title="Tap to replay voice">
-      <svg viewBox="0 0 64 64" width="44" height="44">
-        <rect x="8" y="14" width="48" height="40" rx="14" fill="#1e293b" stroke="currentColor" stroke-width="3"/>
-        <path d="M24 14 L28 5 L36 5 L40 14" fill="currentColor"/>
-        <circle class="eye-l" cx="23" cy="31" r="4.5" fill="currentColor"/>
-        <circle class="eye-r" cx="41" cy="31" r="4.5" fill="currentColor"/>
-        <path id="bot-mouth" d="M24 43 Q32 47 40 43" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+   <div id="bot-avatar" class="avatar mood-idle" title="Tap to replay voice">
+      <svg class="bot-svg" viewBox="0 0 64 64" width="46" height="46">
+        <g class="bot-head">
+          <path class="bot-crown" d="M22 15 L25 6 L32 10 L39 6 L42 15 Z" fill="currentColor"/>
+          <rect x="8" y="15" width="48" height="39" rx="14" fill="#1e293b" stroke="currentColor" stroke-width="3"/>
+          <g class="bot-eyes">
+            <ellipse class="eye" cx="23" cy="31" rx="4.5" ry="4.5" fill="currentColor"/>
+            <ellipse class="eye" cx="41" cy="31" rx="4.5" ry="4.5" fill="currentColor"/>
+          </g>
+          <path id="bot-mouth" class="mouth-idle" d="M24 43 Q32 47 40 43" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+          <ellipse class="mouth-talk" cx="32" cy="43" rx="6" ry="3.2" fill="currentColor"/>
+        </g>
       </svg>
     </div>
+
     <div class="bubble">
       <div class="bubble-top">
         <span id="move-badge" class="badge">Ready</span>
@@ -95,17 +101,29 @@
       </div>
     </div>
 
-    <div id="coach-settings" class="settings-box hidden">
+   <div id="coach-settings" class="settings-box hidden">
       <select id="ai-provider">
         <option value="gemini">Gemini 3.5 Flash-Lite (Google AI Studio)</option>
         <option value="groq">Llama 3.3 70B (Groq)</option>
       </select>
       <input id="ai-key" type="password" placeholder="Paste your API key here" />
+      <select id="voice-select"><option value="">Default Voice</option></select>
       <div class="row">
-        <button id="btn-save-key" class="btn accent full">Save Key</button>
+        <select id="voice-style">
+          <option value="normal">Tone: Natural</option>
+          <option value="deep">Tone: Deep Grandmaster</option>
+          <option value="hype">Tone: Energetic & Fast</option>
+          <option value="calm">Tone: Calm Coach</option>
+          <option value="robot">Tone: Bot / Arcade</option>
+        </select>
+        <button id="btn-test-voice" class="btn">Test 🔊</button>
+      </div>
+      <div class="row">
+        <button id="btn-save-key" class="btn accent full">Save</button>
         <button id="btn-clear-chat" class="btn">Clear Chat</button>
       </div>
     </div>
+
 
     <div id="memory-panel" class="memory-panel"></div>
 
