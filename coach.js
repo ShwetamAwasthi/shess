@@ -31,14 +31,17 @@
 
   window.App.setBubble = function (text) {
   const safe = String(text || '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-  $('subtitle-text').innerHTML = safe.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  $('subtitle-text').innerHTML = safe
+    .replace(/\$([^$\n]+?)\$/g, '<strong>$1</strong>')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
   };
+
 
 
   window.App.unlockVoice = function () {
     if (!voiceOn || !('speechSynthesis' in window)) return;
     try {
-      const u = new SpeechSynthesisUtterance('');
+      const u = new SpeechSynthesisUtterance(text.replace(/[*#`_$]/g, '').replace(/\.\.\./g, ' '));
       u.volume = 0;
       window.speechSynthesis.speak(u);
     } catch {}
@@ -109,6 +112,7 @@
     const sys = [
       'You are Shess, a sharp, friendly chess coach avatar speaking beside the board.',
       'In 2 short sentences max: (1) explain why the played move got its grade, (2) state what the best move here is and why it works.',
+      'Write moves in plain text only—never use LaTeX or $ symbols.',
       repeat ? `REPEAT HABIT ALERT: The player repeated this mistake pattern: ${repeat}. Explicitly warn them they keep making this mistake!` : '',
       profile,
       `Move ${sub.moveNum} (${side}): Played ${sub.playedSan} [${sub.label}], Eval ${sub.evalBefore} -> ${sub.evalAfter}`,
