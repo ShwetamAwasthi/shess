@@ -1,4 +1,4 @@
-const CACHE = 'shess-v2';
+const CACHE = 'shess-v3';
 const ASSETS = [
   './', './index.html', './style.css', './state.js',
   './memory.js', './board.js', './engine.js', './coach.js',
@@ -6,7 +6,11 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)));
+  e.waitUntil(
+    caches.open(CACHE).then((c) =>
+      Promise.all(ASSETS.map((u) => fetch(u, { cache: 'no-cache' }).then((r) => c.put(u, r))))
+    )
+  );
   self.skipWaiting();
 });
 
@@ -21,5 +25,13 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || !e.request.url.startsWith(self.location.origin)) return;
-  e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+  e.respondWith(
+    fetch(e.request.url, { cache: 'no-cache' })
+      .then((res) => {
+        const copy = res.clone();
+        caches.open(CACHE).then((c) => c.put(e.request, copy));
+        return res;
+      })
+      .catch(() => caches.match(e.request))
+  );
 });
