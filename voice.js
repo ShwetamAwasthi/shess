@@ -4,27 +4,25 @@
   const SILENT_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
   const PERSONAS = {
+    desi: 'You are Shess, a witty Indian chess coach speaking ONLY in casual Hinglish (Hindi written in English letters mixed with everyday English, like "Bhai ye kya khel diya, seedha piece free mein de diya!"). Every single sentence MUST be in natural Hinglish—never write pure formal English. Keep chess move notation exact (e.g. Nf6, c5, O-O).',
     standard: 'You are Shess, a sharp, friendly chess coach speaking beside the board.',
     brutal: 'You are Shess, a brutally honest, no-nonsense chess coach. Zero sugarcoating: call out bad moves bluntly while staying strictly accurate to the engine.',
-    desi: 'You are Shess, a witty Indian chess coach speaking casual Hinglish (English + Hindi in Latin script, e.g. "Bhai ye kya khel diya"). Roast blunders with desi banter, hype great moves, and keep chess notation clear.',
     hype: 'You are Shess, an electric chess tournament commentator calling every move with dramatic live-broadcast energy.'
   };
-  const VOICE_STYLES = {
-    standard: 'confident, warm, and crisp chess coach',
-    brutal: 'blunt, deadpan, slightly sarcastic tough-love coach',
-    desi: 'casual witty Indian friend with playful sarcastic banter and expressive punch',
-    hype: 'excited live sports commentator, energetic and dramatic'
-  };
   const TESTS = {
+    desi: 'Bhai ready ho? Aaj tere saare blunders ka poora hisaab hoga!',
     standard: 'Checkmate! Shess Bot is locked in and ready to review your games.',
     brutal: 'Stop hanging pieces for free and let us actually fix your chess.',
-    desi: 'Bhai ready ho? Aaj tere saare blunders ka poora hisaab hoga.',
     hype: 'WHAT A BRILLIANT SACRIFICE! Shess Bot is live on the board!'
   };
 
   const player = new Audio();
   const cache = new Map();
-  let unlocked = false, reqId = 0, guard = null;
+  let unlocked = false, reqId = 0, guard = null, speakTimer = null;
+
+  function getPersona() {
+    return localStorage.getItem('shess_persona_v2') || 'desi';
+  }
 
   function setSpeaking(on) {
     clearTimeout(guard);
@@ -45,9 +43,11 @@
 
   function stop() {
     reqId++;
+    clearTimeout(speakTimer);
     player.pause();
     player.currentTime = 0;
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    $('bot-avatar')?.classList.remove('thinking');
     setSpeaking(false);
   }
 
@@ -69,7 +69,11 @@
       window.speechSynthesis.cancel();
       window.speechSynthesis.resume();
       const u = new SpeechSynthesisUtterance(clean);
-      u.lang = persona === 'desi' ? 'en-IN' : 'en-US';
+      const voices = window.speechSynthesis.getVoices();
+      const want = persona === 'desi' ? /en[-_]IN/i : /^en[-_]US/i;
+      const chosen = voices.find((v) => want.test(v.lang)) || voices.find((v) => /^en/i.test(v.lang));
+      if (chosen) { u.voice = chosen; u.lang = chosen.lang; }
+      else u.lang = persona === 'desi' ? 'en-IN' : 'en-US';
       u.onstart = () => setSpeaking(true);
       u.onend = u.onerror = () => setSpeaking(false);
       guard = setTimeout(() => setSpeaking(false), Math.max(4000, clean.length * 110));
@@ -77,51 +81,44 @@
     } catch {}
   }
 
-  async function fetchGeminiAudio(clean, voiceName, style, key, withMeta) {
-    const part = withMeta ? { text: clean, speechMetadata: { style } } : { text: clean };
+  async function fetchGeminiAudio(clean, voiceName, key, attempt) {
     const res = await fetch(`${TTS_URL}?key=${encodeURIComponent(key)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        contents: [{ role: 'user', parts: [part] }],
+        contents: [{ role: 'user', parts: [{ text: clean }] }],
         generationConfig: {
           responseModalities: ['AUDIO'],
           speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } }
         }
       })
     });
-    const data = await res.json();
-    if (!res.ok) {
-      if (res.status === 400 && withMeta) return fetchGeminiAudio(clean, voiceName, style, key, false);
-      throw new Error(data.error?.message || 'TTS error');
+    if ((res.status === 429 || res.status === 503) && attempt < 1) {
+      await new Promise((r) => setTimeout(r, 900));
+      return fetchGeminiAudio(clean, voiceName, key, attempt + 1);
     }
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error?.message || `TTS error ${res.status}`);
     const inline = (data.candidates?.[0]?.content?.parts || []).find((p) => p.inlineData)?.inlineData;
     if (!inline || !inline.data) throw new Error('Empty audio response');
     const mime = inline.mimeType || 'audio/wav';
     return /wav|mp3|mpeg|ogg/i.test(mime) ? `data:${mime};base64,${inline.data}` : pcmToWavUrl(inline.data, 24000);
   }
 
-  async function speak(text, force, isTest) {
-    const voiceOn = localStorage.getItem('shess_voice') !== 'off';
-    if ((!voiceOn && !force) || !text) return;
-    const clean = String(text).replace(/[*#`_$]/g, '').replace(/\.\.\./g, ' ').trim();
-    if (!clean) return;
-
-    stop();
-    const myReq = ++reqId;
+  async function runSpeak(clean, myReq, isTest) {
     const voiceId = localStorage.getItem('shess_voice_id') || 'ai:Fenrir';
-    const persona = localStorage.getItem('shess_persona') || 'standard';
+    const persona = getPersona();
     const provider = localStorage.getItem('shess_provider') || 'gemini';
     const key = (localStorage.getItem('shess_api_key') || '').trim();
 
     if (voiceId.startsWith('ai:') && provider === 'gemini' && key) {
       const voiceName = voiceId.slice(3);
-      const cacheKey = `${voiceName}|${persona}|${clean}`;
+      const cacheKey = `${voiceName}\vert{}${clean}`;
       try {
         let url = cache.get(cacheKey);
         if (!url) {
           $('bot-avatar')?.classList.add('thinking');
-          url = await fetchGeminiAudio(clean, voiceName, VOICE_STYLES[persona] || VOICE_STYLES.standard, key, true);
+          url = await fetchGeminiAudio(clean, voiceName, key, 0);
           cache.set(cacheKey, url);
         }
         $('bot-avatar')?.classList.remove('thinking');
@@ -134,13 +131,23 @@
       } catch (err) {
         $('bot-avatar')?.classList.remove('thinking');
         if (myReq !== reqId) return;
-        if (isTest && window.App.setBubble) window.App.setBubble(`AI Voice fallback (${err.message})`);
-      }
+        if (isTest && window.App.setBubble) window.App.setBubble(`Voice error: ${err.message}`); if (!navigator.onLine) speakDevice(clean, persona); return; } } speakDevice(clean, persona); }  function speak(text, force, isTest) { const voiceOn = localStorage.getItem('shess_voice') !== 'off'; if ((!voiceOn && !force) \vert{}\vert{} !text) return; const clean = String(text).replace(/[*#`_$]/g, '').replace(/\.\.\./g, ' ').trim();
+    if (!clean) return;
+
+    stop();
+    const myReq = ++reqId;
+    const voiceId = localStorage.getItem('shess_voice_id') || 'ai:Fenrir';
+    const isCached = voiceId.startsWith('ai:') && cache.has(`${voiceId.slice(3)}|${clean}`);
+    if (isTest || isCached) {
+      runSpeak(clean, myReq, isTest);
+    } else {
+      speakTimer = setTimeout(() => {
+        if (myReq === reqId) runSpeak(clean, myReq, false);
+      }, 250);
     }
-    speakDevice(clean, persona);
   }
 
   window.App = window.App || {};
   window.App.unlockVoice = unlock;
-  window.App.Voice = { speak, stop, unlock, PERSONAS, TESTS };
+  window.App.Voice = { speak, stop, unlock, getPersona, PERSONAS, TESTS };
 })();

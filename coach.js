@@ -2,9 +2,9 @@
   const $ = (id) => document.getElementById(id);
   const st = window.App.state;
   const V = window.App.Voice || {
-    speak: () => {}, stop: () => {}, unlock: () => {},
-    PERSONAS: { standard: 'You are Shess, a sharp chess coach.' },
-    TESTS: { standard: 'Shess Bot is ready.' }
+    speak: () => {}, stop: () => {}, unlock: () => {}, getPersona: () => 'desi',
+    PERSONAS: { desi: 'You are Shess, a witty Indian chess coach speaking casual Hinglish.' },
+    TESTS: { desi: 'Bhai ready ho? Shess Bot taiyaar hai.' }
   };
 
   let drawerTab = 'memory';
@@ -23,6 +23,29 @@
     blunder: 'M27 45 A5 5 0 1 0 37 45 A5 5 0 1 0 27 45'
   };
 
+  function getPersona() {
+    return V.getPersona ? V.getPersona() : (localStorage.getItem('shess_persona_v2') || 'desi');
+  }
+
+  function formatLocalSub(sub, persona) {
+    if (!sub) return '';
+    if (persona !== 'desi') return sub.text;
+    const p = sub.playedSan || 'ye move';
+    const b = sub.bestSan || '';
+    const ev = sub.evalAfter || '';
+    if (sub.cls === 'best') return `Kya baat hai! **${p}** bilkul best move hai (${ev}).`;
+    if (sub.cls === 'good') return `Sahi move hai **${p}** (${ev}).${b && b !== p ? ` Yahan **${b}** thoda aur sharp tha.` : ''}`;
+    if (sub.cls === 'inaccuracy') return `Thoda loose move tha **${p}** (${ev}). Yahan **${b}** zyada solid rehta.`;
+    if (sub.cls === 'mistake') return `Arey bhai, **${p}** mistake hai (${ev})! Seedha **${b}** khelna tha.`;
+    if (sub.cls === 'blunder') return `Bhai ye kya kar diya?! **${p}** bada blunder hai (${ev})! Yahan **${b}** khelna tha.`;
+    return sub.text;
+  }
+
+  function getCachedAi(sub, persona) {
+    if (!sub || !sub.aiText) return '';
+    return sub.aiPersona === persona ? sub.aiText : '';
+  }
+
   function syncAutoBtn() {
     const btn = $('btn-auto');
     if (!btn) return;
@@ -34,7 +57,7 @@
 
   $('ai-provider').value = localStorage.getItem('shess_provider') || 'gemini';
   $('ai-key').value = localStorage.getItem('shess_api_key') || '';
-  if ($('coach-persona')) $('coach-persona').value = localStorage.getItem('shess_persona') || 'standard';
+  if ($('coach-persona')) $('coach-persona').value = getPersona();
   if ($('voice-select')) $('voice-select').value = localStorage.getItem('shess_voice_id') || 'ai:Fenrir';
   $('btn-voice').textContent = voiceOn ? 'Voice: ON' : 'Voice: OFF';
   syncAutoBtn();
@@ -87,17 +110,21 @@
   async function explainPly(ply, force) {
     const sub = st.subtitles[ply];
     if (!sub) return;
-    if (sub.aiText && !force) { window.App.setBubble(sub.aiText); V.speak(sub.aiText); return; }
+    const persona = getPersona();
+    const cached = getCachedAi(sub, persona);
+    if (cached && !force) { window.App.setBubble(cached); V.speak(cached); return; }
+
     const repeat = window.App.Memory ? window.App.Memory.matchRepeat(sub) : '';
     const profile = window.App.Memory ? window.App.Memory.getPromptProfile() : '';
-    const persona = localStorage.getItem('shess_persona') || 'standard';
     const side = sub.color === 'w' ? 'White' : 'Black';
+    const localText = formatLocalSub(sub, persona);
 
     $('bot-avatar').classList.add('thinking');
-    window.App.setBubble(`${sub.text} (Shess Bot thinking...)`);
+    window.App.setBubble(`${localText} (${persona === 'desi' ? 'Shess Bot soch raha hai...' : 'Shess Bot thinking...'})`);
     const sys = [
-      V.PERSONAS[persona] || V.PERSONAS.standard,
+      V.PERSONAS[persona] || V.PERSONAS.desi,
       'In 2 short sentences max: (1) explain why the played move got its grade, (2) state the best move here and why it works.',
+      persona === 'desi' ? 'STRICT LANGUAGE RULE: Write the entire subtitle in natural Hinglish (Roman Hindi + English). Do NOT reply in plain English.' : '',
       'Write moves in plain text only—never use LaTeX or $ symbols.',
       repeat ? `REPEAT HABIT ALERT: The player repeated this mistake pattern: ${repeat}. Call them out on repeating this!` : '',
       profile,
@@ -106,12 +133,14 @@
     ].filter(Boolean).join('\n');
 
     try {
-      const reply = await callLLM(sys, [{ role: 'user', text: 'Coach me on this move.' }]);
+      const userAsk = persona === 'desi' ? 'Bhai is move ko Hinglish mein explain kar.' : 'Coach me on this move.';
+      const reply = await callLLM(sys, [{ role: 'user', text: userAsk }]);
       sub.aiText = reply;
+      sub.aiPersona = persona;
       window.App.saveAnalysisCache();
       if (st.ply === ply) { window.App.setBubble(reply); V.speak(reply); }
     } catch (err) {
-      if (st.ply === ply) window.App.setBubble(`${sub.text} (${err.message})`);
+      if (st.ply === ply) window.App.setBubble(`${localText} (${err.message})`);
     } finally {
       $('bot-avatar').classList.remove('thinking');
     }
@@ -123,14 +152,16 @@
     $('bot-avatar').classList.remove('thinking');
     const sub = st.subtitles[st.ply];
     if (!sub) { setMood('idle'); return; }
+    const persona = getPersona();
+    const cached = getCachedAi(sub, persona);
     setMood(sub.cls);
-    window.App.setBubble(sub.aiText || sub.text);
+    window.App.setBubble(cached || formatLocalSub(sub, persona));
 
     const isErr = sub.cls === 'mistake' || sub.cls === 'blunder';
     const shouldAuto = autoMode === 'all' || (autoMode === 'mistakes' && isErr);
     if (!shouldAuto) return;
 
-    if (sub.aiText) { V.speak(sub.aiText); }
+    if (cached) { V.speak(cached); }
     else if (localStorage.getItem('shess_api_key')) {
       const targetPly = st.ply;
       debounceTimer = setTimeout(() => { if (st.ply === targetPly) explainPly(targetPly, false); }, 380);
@@ -138,6 +169,7 @@
   };
 
   function renderMemory() {
+    if (!window.App.Memory) return;
     const mem = window.App.Memory.load();
     const box = $('memory-panel');
     if (!mem.gameIds.length) { box.innerHTML = '<div class="mem-card">No games remembered yet. Load and Analyze a game first.</div>'; return; }
@@ -155,7 +187,10 @@
 
   function renderChat() {
     const box = $('coach-messages'); box.innerHTML = '';
-    if (!generalLog.length) { box.innerHTML = '<div class="msg assistant">Shess Bot ready. Ask anything—or tap "Coach Me on My Habits" in Memory.</div>'; return; }
+    if (!generalLog.length) {
+      box.innerHTML = `<div class="msg assistant">${getPersona() === 'desi' ? 'Shess Bot ready hai bhai! Kuch bhi pooch ya Memory mein jaake apni habits check kar.' : 'Shess Bot ready. Ask anything—or tap "Coach Me on My Habits" in Memory.'}</div>`;
+      return;
+    }
     generalLog.forEach((m) => {
       const div = document.createElement('div'); div.className = 'msg ' + m.role; div.textContent = m.text;
       if (m.role === 'assistant') div.onclick = () => { V.unlock(); V.speak(m.text); };
@@ -166,11 +201,13 @@
 
   async function sendGeneral(text) {
     V.unlock();
-    generalLog.push({ role: 'user', text }, { role: 'assistant', text: 'Thinking...' });
+    const persona = getPersona();
+    generalLog.push({ role: 'user', text }, { role: 'assistant', text: persona === 'desi' ? 'Soch raha hoon...' : 'Thinking...' });
     renderChat();
-    const p = V.PERSONAS[localStorage.getItem('shess_persona') || 'standard'] || V.PERSONAS.standard;
+    const p = V.PERSONAS[persona] || V.PERSONAS.desi;
+    const langRule = persona === 'desi' ? '\nReply strictly in casual Hinglish.' : '';
     try {
-      const reply = await callLLM(`${p}\n${window.App.Memory.getPromptProfile()}`, generalLog.slice(0, -1).slice(-8));
+      const reply = await callLLM(`${p}${langRule}\n${window.App.Memory ? window.App.Memory.getPromptProfile() : ''}`, generalLog.slice(0, -1).slice(-8));
       generalLog[generalLog.length - 1].text = reply;
       localStorage.setItem('shess_gen_log', JSON.stringify(generalLog.slice(-30)));
       renderChat(); V.speak(reply);
@@ -189,7 +226,7 @@
   function savePrefs() {
     localStorage.setItem('shess_provider', $('ai-provider').value);
     localStorage.setItem('shess_api_key', $('ai-key').value.trim());
-    if ($('coach-persona')) localStorage.setItem('shess_persona', $('coach-persona').value);
+    if ($('coach-persona')) localStorage.setItem('shess_persona_v2', $('coach-persona').value);
     if ($('voice-select')) localStorage.setItem('shess_voice_id', $('voice-select').value);
   }
 
@@ -207,8 +244,16 @@
   $('tab-general').onclick = () => setDrawerTab('general');
   $('btn-settings').onclick = () => $('coach-settings').classList.toggle('hidden');
   $('btn-voice').onclick = () => { voiceOn = !voiceOn; localStorage.setItem('shess_voice', voiceOn ? 'on' : 'off'); $('btn-voice').textContent = voiceOn ? 'Voice: ON' : 'Voice: OFF'; if (!voiceOn) V.stop(); };
-  ['coach-persona', 'voice-select'].forEach((id) => { if ($(id)) $(id).onchange = savePrefs; });
-  if ($('btn-test-voice')) $('btn-test-voice').onclick = () => { V.unlock(); savePrefs(); V.speak(V.TESTS[$('coach-persona')?.value] || V.TESTS.standard, true, true); };
+  ['coach-persona', 'voice-select'].forEach((id) => {
+    if ($(id)) $(id).onchange = () => {
+      savePrefs();
+      if (id === 'coach-persona' && st.subtitles[st.ply]) {
+        const sub = st.subtitles[st.ply];
+        window.App.setBubble(getCachedAi(sub, getPersona()) || formatLocalSub(sub, getPersona()));
+      }
+    };
+  });
+  if ($('btn-test-voice')) $('btn-test-voice').onclick = () => { V.unlock(); savePrefs(); V.speak(V.TESTS[getPersona()] || V.TESTS.desi, true, true); };
   $('btn-save-key').onclick = () => { savePrefs(); $('coach-settings').classList.add('hidden'); };
   $('btn-clear-chat').onclick = () => { generalLog = []; localStorage.removeItem('shess_gen_log'); renderChat(); };
   $('btn-send-coach').onclick = () => { const t = $('coach-input').value.trim(); if (t) { $('coach-input').value = ''; sendGeneral(t); } };
