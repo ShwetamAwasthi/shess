@@ -118,6 +118,13 @@
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+    <script>
+    window.addEventListener('error', (e) => {
+      document.getElementById('move-badge').textContent = 'JS Error';
+      document.getElementById('subtitle-text').textContent = e.message + ' (' + (e.filename || '').split('/').pop() + ':' + e.lineno + ')';
+    });
+  </script>
+
   <script src="./state.js"></script>
   <script src="./memory.js"></script>
   <script src="./board.js"></script>
