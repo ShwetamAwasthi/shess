@@ -1,0 +1,190 @@
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const st = window.App.state;
+  const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+  const PIECE_URL = 'https://lichess1.org/assets/piece/cburnett/';
+
+  window.onerror = function (msg) {
+    $('move-badge').textContent = 'Error';
+    $('subtitle-text').textContent = String(msg);
+  };
+
+  function parseFenBoard(fen) {
+    const map = {};
+    const rows = fen.split(' ')[0].split('/');
+    for (let r = 0; r < 8; r++) {
+      let c = 0;
+      for (const ch of rows[r]) {
+        if (ch >= '1' && ch <= '8') c += Number(ch);
+        else {
+          map[FILES[c] + (8 - r)] = (ch === ch.toUpperCase() ? 'w' : 'b') + ch.toUpperCase();
+          c++;
+        }
+      }
+    }
+    return map;
+  }
+
+  function sqCenter(sq) {
+    const f = FILES.indexOf(sq[0]);
+    const r = Number(sq[1]) - 1;
+    const col = st.orientation === 'white' ? f : 7 - f;
+    const row = st.orientation === 'white' ? 7 - r : r;
+    return [col * 100 + 50, row * 100 + 50];
+  }
+
+  window.App.drawArrows = function (arrows) {
+    const svg = $('arrow-layer');
+    if (!svg) return;
+    let defs = '<defs>', lines = '';
+    (arrows || []).forEach((a, i) => {
+      const [x1, y1] = sqCenter(a.from);
+      const [x2, y2] = sqCenter(a.to);
+      const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
+      const ex = x2 - (dx / len) * 18, ey = y2 - (dy / len) * 18;
+      defs += `<marker id="ah${i}" markerWidth="4" markerHeight="4" refX="2.2" refY="2" orient="auto">
+        <polygon points="0 0, 4 2, 0 4" fill="${a.color}"/></marker>`;
+      lines += `<line x1="${x1}" y1="${y1}" x2="${ex}" y2="${ey}" stroke="${a.color}"
+        stroke-width="14" stroke-linecap="round" opacity="0.85" marker-end="url(#ah${i})"/>`;
+    });
+    svg.innerHTML = defs + '</defs>' + lines;
+  };
+
+  window.App.renderPosition = function () {
+    const board = $('board');
+    const pieces = parseFenBoard(st.fens[st.ply]);
+    const move = st.ply > 0 ? st.moves[st.ply - 1] : null;
+    const flip = st.orientation === 'black';
+
+    let html = '';
+    for (let row = 0; row < 8; row++) {
+      for (let col = 0; col < 8; col++) {
+        const f = flip ? 7 - col : col;
+        const r = flip ? row + 1 : 8 - row;
+        const sq = FILES[f] + r;
+        const isLight = (f + r) % 2 === 0;
+        const isLast = move && (move.from === sq || move.to === sq);
+        const p = pieces[sq];
+        html += `<div class="sq ${isLight ? 'light' : 'dark'}${isLast ? ' last' : ''}">`;
+        if (col === 0) html += `<span class="coord rank">${r}</span>`;
+        if (row === 7) html += `<span class="coord file">${FILES[f]}</span>`;
+        if (p) html += `<img class="piece" src="${PIECE_URL}${p}.svg" alt="${p}" />`;
+        html += '</div>';
+      }
+    }
+    html += '<svg id="arrow-layer" viewBox="0 0 800 800"></svg>';
+    board.innerHTML = html;
+
+    const topIsBlack = st.orientation === 'white';
+    $('players-top').textContent = topIsBlack ? st.headers.Black : st.headers.White;
+    $('players-bot').textContent = topIsBlack ? st.headers.White : st.headers.Black;
+
+    const badge = $('move-badge');
+    const sub = st.subtitles[st.ply];
+    badge.className = 'badge';
+    if (sub) {
+      badge.classList.add(sub.cls);
+      badge.textContent = `${sub.label} ${sub.evalAfter}`;
+      $('eval-fill').style.width = `${sub.winWhite}%`;
+      window.App.drawArrows(sub.arrows || []);
+    } else if (move) {
+      const num = Math.ceil(st.ply / 2);
+      badge.textContent = `${num}${move.color === 'w' ? '.' : '...'} ${move.san}`;
+      $('subtitle-text').textContent = 'Tap "Analyze" so Shess Bot can coach every move.';
+      $('eval-fill').style.width = '50%';
+    } else {
+      badge.textContent = 'Start';
+      $('subtitle-text').textContent = `${st.headers.White} vs ${st.headers.Black} (${st.headers.Result})`;
+      $('eval-fill').style.width = '50%';
+    }
+
+    document.querySelectorAll('.move-pill').forEach((el, idx) => {
+      const active = idx + 1 === st.ply;
+      el.classList.toggle('active', active);
+      const s = st.subtitles[idx + 1];
+      if (s && s.cls) el.classList.add('tag-' + s.cls);
+      if (active) el.scrollIntoView({ inline: 'center', behavior: 'smooth' });
+    });
+
+    if (window.App.onPlyChange) window.App.onPlyChange();
+  };
+
+  window.App.buildMoveStrip = function () {
+    const strip = $('move-strip');
+    strip.innerHTML = '';
+    st.moves.forEach((m, idx) => {
+      const btn = document.createElement('button');
+      btn.className = 'move-pill';
+      const num = Math.floor(idx / 2) + 1;
+      btn.textContent = m.color === 'w' ? `${num}. ${m.san}` : m.san;
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (window.App.unlockVoice) window.App.unlockVoice();
+        goToPly(idx + 1);
+      });
+      strip.appendChild(btn);
+    });
+  };
+
+  function goToPly(n) {
+    st.ply = Math.max(0, Math.min(st.moves.length, n));
+    window.App.renderPosition();
+  }
+  window.App.goToPly = goToPly;
+
+  function bind(id, fn) {
+    $(id).addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (window.App.unlockVoice) window.App.unlockVoice();
+      fn();
+    });
+  }
+  bind('btn-first', () => goToPly(0));
+  bind('btn-prev', () => goToPly(st.ply - 1));
+  bind('btn-next', () => goToPly(st.ply + 1));
+  bind('btn-last', () => goToPly(st.moves.length));
+  bind('btn-flip', () => {
+    st.orientation = st.orientation === 'white' ? 'black' : 'white';
+    window.App.renderPosition();
+  });
+
+  const modal = $('import-modal');
+  $('chesscom-user').value = localStorage.getItem('cc_user') || '';
+  $('btn-import').onclick = () => modal.classList.remove('hidden');
+  $('btn-close-modal').onclick = () => modal.classList.add('hidden');
+
+  function activatePgn(pgn, user) {
+    if (!window.App.loadPgnIntoState(pgn, user)) return alert('Invalid PGN');
+    $('btn-analyze').disabled = false;
+    $('btn-analyze').textContent = 'Analyze';
+    window.App.buildMoveStrip();
+    if (window.App.tryLoadCachedAnalysis) window.App.tryLoadCachedAnalysis();
+    goToPly(0);
+    modal.classList.add('hidden');
+  }
+
+  $('btn-load-pgn').onclick = () => activatePgn($('pgn-input').value.trim(), '');
+  $('btn-fetch-user').onclick = async () => {
+    const user = $('chesscom-user').value.trim().toLowerCase();
+    if (!user) return;
+    localStorage.setItem('cc_user', user);
+    const list = $('game-list');
+    list.textContent = 'Loading games...';
+    try {
+      const res = await fetch(`https://api.chess.com/pub/player/${user}/games/archives`);
+      const { archives } = await res.json();
+      const latest = await fetch(archives[archives.length - 1]).then((r) => r.json());
+      const games = latest.games.filter((g) => g.pgn && g.rules === 'chess').reverse().slice(0, 12);
+      list.innerHTML = '';
+      games.forEach((g) => {
+        const btn = document.createElement('button');
+        btn.className = 'game-item';
+        btn.innerHTML = `<span>${g.white.username} vs ${g.black.username}</span><span>${g.time_class}</span>`;
+        btn.onclick = () => activatePgn(g.pgn, user);
+        list.appendChild(btn);
+      });
+    } catch { list.textContent = 'Could not fetch games. Check username.'; }
+  };
+
+  window.App.renderPosition();
+})();

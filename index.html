@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Shess</title>
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#0f1115" />
+  <link rel="stylesheet" href="./style.css" />
+  <link rel="icon" type="image/png" href="./icon.png" />
+</head>
+<body>
+  <header class="topbar">
+    <span class="brand">Shess</span>
+    <div class="top-actions">
+      <button id="btn-coach" class="btn ai-btn">Menu</button>
+      <button id="btn-analyze" class="btn accent" disabled>Analyze</button>
+      <button id="btn-import" class="btn">+ Game</button>
+    </div>
+  </header>
+
+  <!-- Inline Shess Bot Coach Bar (Never covers the board) -->
+  <section class="coach-bar">
+    <div id="bot-avatar" class="avatar mood-idle" title="Tap to replay voice">
+      <svg viewBox="0 0 64 64" width="44" height="44">
+        <rect x="8" y="14" width="48" height="40" rx="14" fill="#1e293b" stroke="currentColor" stroke-width="3"/>
+        <path d="M24 14 L28 5 L36 5 L40 14" fill="currentColor"/>
+        <circle class="eye-l" cx="23" cy="31" r="4.5" fill="currentColor"/>
+        <circle class="eye-r" cx="41" cy="31" r="4.5" fill="currentColor"/>
+        <path id="bot-mouth" d="M24 43 Q32 47 40 43" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <div class="bubble">
+      <div class="bubble-top">
+        <span id="move-badge" class="badge">Ready</span>
+        <div class="bubble-btns">
+          <button id="btn-auto" class="mini-btn on">Auto</button>
+          <button id="btn-explain-now" class="mini-btn">Ask</button>
+          <button id="btn-speak-now" class="mini-btn">🔊</button>
+        </div>
+      </div>
+      <div id="subtitle-text" class="bubble-text">Tap "+ Game" and Analyze. I will explain every move and track your repeated mistakes.</div>
+    </div>
+  </section>
+
+  <div class="eval-track"><div id="eval-fill" class="eval-fill" style="width: 50%"></div></div>
+
+  <main class="board-wrap">
+    <div id="players-top" class="player-row">Black</div>
+    <div id="board" class="board-box"></div>
+    <div id="players-bot" class="player-row">White</div>
+  </main>
+
+  <div id="move-strip" class="move-strip"></div>
+
+  <nav class="controls">
+    <button id="btn-first" class="ctrl-btn">|&lt;</button>
+    <button id="btn-prev" class="ctrl-btn">&lt;</button>
+    <button id="btn-next" class="ctrl-btn">&gt;</button>
+    <button id="btn-last" class="ctrl-btn">&gt;|</button>
+    <button id="btn-flip" class="ctrl-btn">Flip</button>
+  </nav>
+
+  <!-- Import Modal -->
+  <div id="import-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <strong>Load Game</strong>
+        <button id="btn-close-modal" class="btn">X</button>
+      </div>
+      <div class="row">
+        <input id="chesscom-user" type="text" placeholder="Chess.com username" />
+        <button id="btn-fetch-user" class="btn accent">Fetch</button>
+      </div>
+      <div id="game-list" class="game-list"></div>
+      <textarea id="pgn-input" rows="3" placeholder="Or paste raw PGN here..."></textarea>
+      <button id="btn-load-pgn" class="btn accent full">Load PGN</button>
+    </div>
+  </div>
+
+  <!-- Menu Drawer: Memory / General Bot / API Key -->
+  <div id="coach-drawer" class="drawer hidden">
+    <div class="drawer-head">
+      <div class="tabs">
+        <button id="tab-memory" class="tab active">Memory</button>
+        <button id="tab-general" class="tab">Bot Chat</button>
+      </div>
+      <div class="top-actions">
+        <button id="btn-voice" class="btn">Voice: ON</button>
+        <button id="btn-settings" class="btn">Key</button>
+        <button id="btn-close-coach" class="btn">X</button>
+      </div>
+    </div>
+
+    <div id="coach-settings" class="settings-box hidden">
+      <select id="ai-provider">
+        <option value="gemini">Gemini 3.5 Flash-Lite (Google AI Studio)</option>
+        <option value="groq">Llama 3.3 70B (Groq)</option>
+      </select>
+      <input id="ai-key" type="password" placeholder="Paste your API key here" />
+      <div class="row">
+        <button id="btn-save-key" class="btn accent full">Save Key</button>
+        <button id="btn-clear-chat" class="btn">Clear Chat</button>
+      </div>
+    </div>
+
+    <div id="memory-panel" class="memory-panel"></div>
+
+    <div id="chat-area" class="chat-area hidden">
+      <div id="coach-messages" class="chat-log"></div>
+      <div class="chat-input-row">
+        <input id="coach-input" type="text" placeholder="Ask Shess Bot anything..." />
+        <button id="btn-send-coach" class="btn accent">Send</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+  <script src="./state.js"></script>
+  <script src="./memory.js"></script>
+  <script src="./board.js"></script>
+  <script src="./engine.js"></script>
+  <script src="./coach.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
+  </script>
+</body>
+</html>

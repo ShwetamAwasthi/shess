@@ -1,0 +1,258 @@
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const st = window.App.state;
+
+  let drawerTab = 'memory';
+  let voiceOn = localStorage.getItem('shess_voice') !== 'off';
+  let autoOn = localStorage.getItem('shess_auto') !== 'off';
+  let generalLog = JSON.parse(localStorage.getItem('shess_gen_log') || '[]');
+  let debounceTimer = null;
+
+  const MOUTHS = {
+    idle: 'M24 43 Q32 46 40 43',
+    best: 'M22 41 Q32 51 42 41',
+    good: 'M24 42 Q32 48 40 42',
+    inaccuracy: 'M24 44 L40 44',
+    mistake: 'M24 47 Q32 41 40 47',
+    blunder: 'M27 45 A5 5 0 1 0 37 45 A5 5 0 1 0 27 45'
+  };
+
+  $('ai-provider').value = localStorage.getItem('shess_provider') || 'gemini';
+  $('ai-key').value = localStorage.getItem('shess_api_key') || '';
+  $('btn-voice').textContent = voiceOn ? 'Voice: ON' : 'Voice: OFF';
+  $('btn-auto').classList.toggle('on', autoOn);
+  if ('speechSynthesis' in window) window.speechSynthesis.getVoices();
+
+  function setMood(cls) {
+    const mood = MOUTHS[cls] ? cls : 'idle';
+    $('bot-avatar').className = 'avatar mood-' + mood;
+    $('bot-mouth').setAttribute('d', MOUTHS[mood]);
+  }
+
+  window.App.unlockVoice = function () {
+    if (!voiceOn || !('speechSynthesis' in window)) return;
+    try {
+      const u = new SpeechSynthesisUtterance('');
+      u.volume = 0;
+      window.speechSynthesis.speak(u);
+    } catch {}
+  };
+
+  function speak(text) {
+    if (!voiceOn || !('speechSynthesis' in window) || !text) return;
+    try {
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.resume();
+      const u = new SpeechSynthesisUtterance(text.replace(/[*#`_]/g, '').replace(/\.\.\./g, ' '));
+      u.lang = 'en-US'; u.rate = 1.05;
+      const en = window.speechSynthesis.getVoices().find((v) => v.lang && v.lang.startsWith('en'));
+      if (en) u.voice = en;
+      u.onstart = () => $('bot-avatar').classList.add('speaking');
+      u.onend = u.onerror = () => $('bot-avatar').classList.remove('speaking');
+      window.speechSynthesis.speak(u);
+    } catch {}
+  }
+
+  async function callLLM(sysPrompt, history) {
+    const provider = localStorage.getItem('shess_provider') || 'gemini';
+    const key = (localStorage.getItem('shess_api_key') || '').trim();
+    if (!key) throw new Error('Tap Menu -> Key to add your free API key.');
+
+    if (provider === 'gemini') {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(key)}`;
+      const res = await fetch(url, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: sysPrompt }] },
+          contents: history.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.text }] }))
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error?.message || 'Gemini API error');
+      return data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || 'No response.';
+    }
+
+    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+      body: JSON.stringify({
+        model: 'llama-3.3-70b-versatile',
+        messages: [{ role: 'system', content: sysPrompt }, ...history.map((m) => ({ role: m.role, content: m.text }))]
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error?.message || 'Groq API error');
+    return data.choices?.[0]?.message?.content?.trim() || 'No response.';
+  }
+
+  async function explainPly(ply, force) {
+    const sub = st.subtitles[ply];
+    if (!sub) return;
+    if (sub.aiText && !force) {
+      $('subtitle-text').textContent = sub.aiText;
+      speak(sub.aiText);
+      return;
+    }
+
+    const repeat = window.App.Memory ? window.App.Memory.matchRepeat(sub) : '';
+    const profile = window.App.Memory ? window.App.Memory.getPromptProfile() : '';
+    const side = sub.color === 'w' ? 'White' : 'Black';
+
+    $('bot-avatar').classList.add('speaking');
+    $('subtitle-text').textContent = `${sub.text} (Shess Bot thinking...)`;
+
+    const sys = [
+      'You are Shess, a sharp, friendly chess coach avatar speaking beside the board.',
+      'In 2 short sentences max: (1) explain why the played move got its grade, (2) state what the best move here is and why it works.',
+      repeat ? `REPEAT HABIT ALERT: The player repeated this mistake pattern: ${repeat}. Explicitly warn them they keep making this mistake!` : '',
+      profile,
+      `Move ${sub.moveNum} (${side}): Played ${sub.playedSan} [${sub.label}], Eval ${sub.evalBefore} -> ${sub.evalAfter}`,
+      `Best move: ${sub.bestSan} | Best line: ${sub.bestLine || sub.bestSan} | Refutation: ${sub.refutation || 'N/A'}`
+    ].filter(Boolean).join('\n');
+
+    try {
+      const reply = await callLLM(sys, [{ role: 'user', text: 'Coach me on this move.' }]);
+      sub.aiText = reply;
+      window.App.saveAnalysisCache();
+      if (st.ply === ply) {
+        $('subtitle-text').textContent = reply;
+        speak(reply);
+      }
+    } catch (err) {
+      if (st.ply === ply) $('subtitle-text').textContent = `${sub.text} (${err.message})`;
+    } finally {
+      $('bot-avatar').classList.remove('speaking');
+    }
+  }
+
+  window.App.onPlyChange = function () {
+    clearTimeout(debounceTimer);
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    const sub = st.subtitles[st.ply];
+    if (!sub) { setMood('idle'); return; }
+
+    setMood(sub.cls);
+    $('subtitle-text').textContent = sub.aiText || sub.text;
+
+    if (sub.aiText) {
+      if (autoOn) speak(sub.aiText);
+    } else if (autoOn && localStorage.getItem('shess_api_key')) {
+      const targetPly = st.ply;
+      debounceTimer = setTimeout(() => {
+        if (st.ply === targetPly) explainPly(targetPly, false);
+      }, 380);
+    }
+  };
+
+  function renderMemory() {
+    const mem = window.App.Memory.load();
+    const box = $('memory-panel');
+    if (!mem.gameIds.length) {
+      box.innerHTML = '<div class="mem-card">No games remembered yet. Load and Analyze a game—Shess will automatically remember your mistakes and track repeated habits here.</div>';
+      return;
+    }
+    const habits = window.App.Memory.topEntries(mem.habits, 5);
+    const pieces = window.App.Memory.topEntries(mem.pieces, 4);
+    box.innerHTML = `
+      <div class="mem-card">
+        <strong>Games Reviewed: ${mem.gameIds.length}</strong>
+        <div style="color:#94a3b8;font-size:12px;margin-top:4px;">Opening: ${mem.phases.opening} • Mid: ${mem.phases.middlegame} • End: ${mem.phases.endgame} mistakes</div>
+      </div>
+      <div class="mem-card">
+        <strong>Frequent Repeated Mistakes</strong>
+        ${habits.length ? habits.map(([k, v]) => `<div class="mem-row"><span>${k}</span><b>${v}x</b></div>`).join('') : '<div class="mem-row">No major blunders logged yet!</div>'}
+      </div>
+      <div class="mem-card">
+        <strong>Most Blundered Pieces</strong>
+        ${pieces.map(([k, v]) => `<div class="mem-row"><span>${k}</span><b>${v}x</b></div>`).join('')}
+      </div>
+      <div class="row">
+        <button id="btn-audit-habits" class="btn ai-btn full">Coach Me on My Habits</button>
+        <button id="btn-reset-mem" class="btn">Reset</button>
+      </div>
+      <div class="mem-card">
+        <strong>Recent Reviewed Games</strong>
+        ${mem.games.slice(0, 8).map((g) => `<div class="mem-row"><span>vs ${g.vs} (${g.result})</span><span>${g.blunders}?? ${g.mistakes}?</span></div>`).join('')}
+      </div>`;
+
+    $('btn-reset-mem').onclick = () => { if (confirm('Clear all game memory?')) { window.App.Memory.clear(); renderMemory(); } };
+    $('btn-audit-habits').onclick = () => {
+      setDrawerTab('general');
+      sendGeneral('Review my chess memory profile and tell me my top 2 repeated mistakes and how to fix them.');
+    };
+  }
+
+  function renderChat() {
+    const box = $('coach-messages');
+    box.innerHTML = '';
+    if (!generalLog.length) {
+      box.innerHTML = '<div class="msg assistant">Shess Bot ready. Ask anything—or tap "Coach Me on My Habits" in Memory.</div>';
+      return;
+    }
+    generalLog.forEach((m) => {
+      const div = document.createElement('div');
+      div.className = 'msg ' + m.role;
+      div.textContent = m.text;
+      if (m.role === 'assistant') div.onclick = () => speak(m.text);
+      box.appendChild(div);
+    });
+    box.scrollTop = box.scrollHeight;
+  }
+
+  async function sendGeneral(text) {
+    window.App.unlockVoice();
+    generalLog.push({ role: 'user', text });
+    generalLog.push({ role: 'assistant', text: 'Thinking...' });
+    renderChat();
+    const sys = `You are Shess, a concise chess coach and multipurpose assistant.\n${window.App.Memory.getPromptProfile()}`;
+    try {
+      const reply = await callLLM(sys, generalLog.slice(0, -1).slice(-8));
+      generalLog[generalLog.length - 1].text = reply;
+      localStorage.setItem('shess_gen_log', JSON.stringify(generalLog.slice(-30)));
+      renderChat(); speak(reply);
+    } catch (err) {
+      generalLog[generalLog.length - 1].text = 'Error: ' + err.message;
+      renderChat();
+    }
+  }
+
+  function setDrawerTab(t) {
+    drawerTab = t;
+    $('tab-memory').classList.toggle('active', t === 'memory');
+    $('tab-general').classList.toggle('active', t === 'general');
+    $('memory-panel').classList.toggle('hidden', t !== 'memory');
+    $('chat-area').classList.toggle('hidden', t !== 'general');
+    if (t === 'memory') renderMemory(); else renderChat();
+  }
+
+  $('btn-auto').onclick = () => {
+    autoOn = !autoOn;
+    localStorage.setItem('shess_auto', autoOn ? 'on' : 'off');
+    $('btn-auto').classList.toggle('on', autoOn);
+  };
+  $('btn-explain-now').onclick = () => { window.App.unlockVoice(); explainPly(st.ply, true); };
+  $('btn-speak-now').onclick = $('bot-avatar').onclick = () => { window.App.unlockVoice(); speak($('subtitle-text').textContent); };
+
+  $('btn-coach').onclick = () => {
+    $('coach-drawer').classList.remove('hidden');
+    if (!localStorage.getItem('shess_api_key')) $('coach-settings').classList.remove('hidden');
+    setDrawerTab(drawerTab);
+  };
+  $('btn-close-coach').onclick = () => $('coach-drawer').classList.add('hidden');
+  $('tab-memory').onclick = () => setDrawerTab('memory');
+  $('tab-general').onclick = () => setDrawerTab('general');
+  $('btn-settings').onclick = () => $('coach-settings').classList.toggle('hidden');
+  $('btn-voice').onclick = () => {
+    voiceOn = !voiceOn;
+    localStorage.setItem('shess_voice', voiceOn ? 'on' : 'off');
+    $('btn-voice').textContent = voiceOn ? 'Voice: ON' : 'Voice: OFF';
+    if (!voiceOn && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+  };
+  $('btn-save-key').onclick = () => {
+    localStorage.setItem('shess_provider', $('ai-provider').value);
+    localStorage.setItem('shess_api_key', $('ai-key').value.trim());
+    $('coach-settings').classList.add('hidden');
+  };
+  $('btn-clear-chat').onclick = () => { generalLog = []; localStorage.removeItem('shess_gen_log'); renderChat(); };
+  $('btn-send-coach').onclick = () => { const t = $('coach-input').value.trim(); if (t) { $('coach-input').value = ''; sendGeneral(t); } };
+  $('coach-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btn-send-coach').click(); });
+})();
