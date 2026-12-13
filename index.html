@@ -130,15 +130,6 @@
   <script src="./engine.js"></script>
   <script src="./coach.js"></script>
   <script>
-    if (!document.querySelector('.sq')) {
-      document.getElementById('move-badge').textContent = 'DIAG';
-      document.getElementById('subtitle-text').textContent =
-        'Chess:' + (typeof Chess) +
-        ' | State:' + !!(window.App && window.App.state) +
-        ' | Render:' + !!(window.App && window.App.renderPosition);
-    }
-  </script>
-  <script>
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
   </script>
 </body>
