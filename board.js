@@ -43,18 +43,9 @@
     svg.innerHTML = defs + '</defs>' + lines;
   };
 
-  function setPlayerRow(el, name, acc) {
-    el.innerHTML = acc !== null
-      ? `<span>${name}</span><span class="acc-pill">${acc}%</span>`
-      : `<span>${name}</span>`;
-  }
-
-  window.App.renderPosition = function () {
-    const board = $('board');
-    const pieces = parseFenBoard(st.fens[st.ply]);
-    const move = st.ply > 0 ? st.moves[st.ply - 1] : null;
+  window.App.drawBoard = function (fen, move, arrows) {
+    const pieces = parseFenBoard(fen);
     const flip = st.orientation === 'black';
-
     let html = '';
     for (let row = 0; row < 8; row++) {
       for (let col = 0; col < 8; col++) {
@@ -64,7 +55,7 @@
         const isLight = (f + r) % 2 === 0;
         const isLast = move && (move.from === sq || move.to === sq);
         const p = pieces[sq];
-        html += `<div class="sq ${isLight ? 'light' : 'dark'}${isLast ? ' last' : ''}">`;
+        html += `<div class="sq ${isLight ? 'light' : 'dark'}${isLast ? ' last' : ''}" data-sq="${sq}">`;
         if (col === 0) html += `<span class="coord rank">${r}</span>`;
         if (row === 7) html += `<span class="coord file">${FILES[f]}</span>`;
         if (p) html += `<img class="piece" src="${PIECE_URL}${p}.svg" alt="${p}" />`;
@@ -72,24 +63,31 @@
       }
     }
     html += '<svg id="arrow-layer" viewBox="0 0 800 800"></svg>';
-    board.innerHTML = html;
+    $('board').innerHTML = html;
+    if (arrows) window.App.drawArrows(arrows);
+  };
+
+  function setPlayerRow(el, name, acc) {
+    el.innerHTML = acc !== null
+      ? `<span>${name}</span><span class="acc-pill">${acc}%</span>`
+      : `<span>${name}</span>`;
+  }
+
+  window.App.renderPosition = function () {
+    const move = st.ply > 0 ? st.moves[st.ply - 1] : null;
+    const sub = st.subtitles[st.ply];
+    window.App.drawBoard(st.fens[st.ply], move, sub ? (sub.arrows || []) : []);
 
     const topIsBlack = st.orientation === 'white';
-    const topName = topIsBlack ? st.headers.Black : st.headers.White;
-    const botName = topIsBlack ? st.headers.White : st.headers.Black;
-    const topAcc = st.accuracy ? (topIsBlack ? st.accuracy.b : st.accuracy.w) : null;
-    const botAcc = st.accuracy ? (topIsBlack ? st.accuracy.w : st.accuracy.b) : null;
-    setPlayerRow($('players-top'), topName, topAcc);
-    setPlayerRow($('players-bot'), botName, botAcc);
+    setPlayerRow($('players-top'), topIsBlack ? st.headers.Black : st.headers.White, st.accuracy ? (topIsBlack ? st.accuracy.b : st.accuracy.w) : null);
+    setPlayerRow($('players-bot'), topIsBlack ? st.headers.White : st.headers.Black, st.accuracy ? (topIsBlack ? st.accuracy.w : st.accuracy.b) : null);
 
     const badge = $('move-badge');
-    const sub = st.subtitles[st.ply];
     badge.className = 'badge';
     if (sub) {
       badge.classList.add(sub.cls);
       badge.textContent = `${sub.label} ${sub.evalAfter}`;
       $('eval-fill').style.width = `${sub.winWhite}%`;
-      window.App.drawArrows(sub.arrows || []);
     } else if (move) {
       const num = Math.ceil(st.ply / 2);
       badge.textContent = `${num}${move.color === 'w' ? '.' : '...'} ${move.san}`;
@@ -112,6 +110,7 @@
     });
 
     if (window.App.onPlyChange) window.App.onPlyChange();
+    if (window.App.syncRetryButton) window.App.syncRetryButton();
   };
 
   window.App.buildMoveStrip = function () {
@@ -132,7 +131,12 @@
   };
 
   function goToPly(n) {
+    const prev = st.ply;
+    if (window.App.exitPlayMode) window.App.exitPlayMode(true);
     st.ply = Math.max(0, Math.min(st.moves.length, n));
+    if (st.ply === prev + 1 && window.App.playMoveSound) {
+      window.App.playMoveSound(st.moves[st.ply - 1]);
+    }
     window.App.renderPosition();
   }
   window.App.goToPly = goToPly;
@@ -145,7 +149,6 @@
     const isErr = (s) => s && (s.cls === 'inaccuracy' || s.cls === 'mistake' || s.cls === 'blunder');
     const myColor = st.orientation === 'black' ? 'b' : 'w';
     const len = st.moves.length;
-
     for (let step = 1; step <= len; step++) {
       const idx = ((st.ply - 1 + step + len) % len) + 1;
       if (isErr(st.subtitles[idx]) && st.subtitles[idx].color === myColor) return goToPly(idx);
@@ -172,6 +175,7 @@
   bind('btn-last', () => goToPly(st.moves.length));
   bind('btn-next-mistake', jumpToNextMistake);
   bind('btn-flip', () => {
+    if (window.App.exitPlayMode) window.App.exitPlayMode(true);
     st.orientation = st.orientation === 'white' ? 'black' : 'white';
     window.App.renderPosition();
   });
