@@ -128,12 +128,15 @@
         player.src = url;
         await player.play();
         return;
-      } catch (err) {
-        $('bot-avatar')?.classList.remove('thinking');
-        if (myReq !== reqId) return;
-        if (isTest && window.App.setBubble) window.App.setBubble(`Voice error: ${err.message}`); if (!navigator.onLine) speakDevice(clean, persona); return; } } speakDevice(clean, persona); }  function speak(text, force, isTest) { const voiceOn = localStorage.getItem('shess_voice') !== 'off'; if ((!voiceOn && !force) \vert{}\vert{} !text) return; const clean = String(text).replace(/[*#`_$]/g, '').replace(/\.\.\./g, ' ').trim();
-    if (!clean) return;
+          } catch (err) {
+      $('bot-avatar')?.classList.remove('thinking');
+      if (myReq !== reqId) return;
+      if (isTest && window.App.setBubble) window.App.setBubble('Voice error: ' + err.message);
+      if (!navigator.onLine) speakDevice(clean, persona);
+      return;
+    }
 
+        
     stop();
     const myReq = ++reqId;
     const voiceId = localStorage.getItem('shess_voice_id') || 'ai:Fenrir';
