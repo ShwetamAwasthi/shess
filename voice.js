@@ -153,4 +153,4 @@
   window.App = window.App || {};
   window.App.unlockVoice = unlock;
   window.App.Voice = { speak, stop, unlock, getPersona, PERSONAS, TESTS };
-})();
+  }})();
