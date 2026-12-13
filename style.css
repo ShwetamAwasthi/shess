@@ -152,3 +152,8 @@ input, textarea, select { width: 100%; background: var(--bg); color: var(--text)
 .msg.user { align-self: flex-end; background: #2563eb; color: #fff; }
 .msg.assistant { align-self: flex-start; background: var(--card); border: 1px solid var(--border); }
 .chat-input-row { display: flex; gap: 8px; padding: 8px 12px 12px; border-top: 1px solid var(--border); }
+
+.sq.sel::after { content: ""; position: absolute; inset: 0; background: rgba(99, 102, 241, 0.45); pointer-events: none; }
+.sq.dot::before { content: ""; position: absolute; width: 30%; height: 30%; border-radius: 50%; background: rgba(15, 23, 42, 0.38); z-index: 3; pointer-events: none; }
+.sq.cap::before { content: ""; position: absolute; inset: 4px; border-radius: 50%; border: 4px solid rgba(15, 23, 42, 0.4); z-index: 3; pointer-events: none; }
+.mini-btn.retry-on { background: #ea580c; border-color: #ea580c; color: #fff; }
