@@ -1,4 +1,4 @@
-const CACHE = 'shess-v3';
+const CACHE = 'shess-v4';
 const ASSETS = [
   './', './index.html', './style.css', './state.js',
   './memory.js', './board.js', './engine.js', './coach.js',
