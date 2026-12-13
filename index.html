@@ -101,20 +101,27 @@
       </div>
     </div>
 
-   <div id="coach-settings" class="settings-box hidden">
+  <div id="coach-settings" class="settings-box hidden">
       <select id="ai-provider">
         <option value="gemini">Gemini 3.5 Flash-Lite (Google AI Studio)</option>
         <option value="groq">Llama 3.3 70B (Groq)</option>
       </select>
       <input id="ai-key" type="password" placeholder="Paste your API key here" />
-      <select id="voice-select"><option value="">Default Voice</option></select>
+      <select id="coach-persona">
+        <option value="standard">Coach: Sharp & Friendly</option>
+        <option value="brutal">Coach: Brutally Honest</option>
+        <option value="desi">Coach: Desi Roast (Hinglish)</option>
+        <option value="hype">Coach: Tournament Hype</option>
+      </select>
       <div class="row">
-        <select id="voice-style">
-          <option value="normal">Tone: Natural</option>
-          <option value="deep">Tone: Deep Grandmaster</option>
-          <option value="hype">Tone: Energetic & Fast</option>
-          <option value="calm">Tone: Calm Coach</option>
-          <option value="robot">Tone: Bot / Arcade</option>
+        <select id="voice-select">
+          <option value="ai:Fenrir">Voice: Fenrir (Deep Male AI)</option>
+          <option value="ai:Charon">Voice: Charon (Sharp Male AI)</option>
+          <option value="ai:Puck">Voice: Puck (Witty Male AI)</option>
+          <option value="ai:Orus">Voice: Orus (Firm Coach Male AI)</option>
+          <option value="ai:Algenib">Voice: Algenib (Raspy Roast Male AI)</option>
+          <option value="ai:Kore">Voice: Kore (Female AI)</option>
+          <option value="device">Voice: Phone Default (Offline)</option>
         </select>
         <button id="btn-test-voice" class="btn">Test 🔊</button>
       </div>
@@ -123,6 +130,7 @@
         <button id="btn-clear-chat" class="btn">Clear Chat</button>
       </div>
     </div>
+
 
 
     <div id="memory-panel" class="memory-panel"></div>
@@ -147,6 +155,7 @@
   <script src="./memory.js"></script>
   <script src="./board.js"></script>
   <script src="./engine.js"></script>
+  <script src="./voice.js"></script>
   <script src="./coach.js"></script>
   <script src="./play.js"></script>
   <script>
