@@ -20,6 +20,29 @@
     return Math.round(50 + 50 * (2 / (1 + Math.exp(-0.00368208 * c)) - 1));
   }
 
+  function moveAccuracy(drop) {
+    const loss = Math.max(0, drop);
+    const raw = 103.1668 * Math.exp(-0.04354 * loss) - 3.1669;
+    return Math.max(0, Math.min(100, raw));
+  }
+
+  function calcGameAccuracy(subs) {
+    const res = { w: 100, b: 100 };
+    ['w', 'b'].forEach((side) => {
+      const vals = [];
+      for (let i = 1; i < subs.length; i++) {
+        if (subs[i] && subs[i].color === side) {
+          vals.push(typeof subs[i].acc === 'number' ? subs[i].acc : moveAccuracy(subs[i].drop || 0));
+        }
+      }
+      if (!vals.length) return;
+      const arith = vals.reduce((a, b) => a + b, 0) / vals.length;
+      const harm = vals.length / vals.reduce((a, b) => a + 1 / Math.max(b, 5), 0);
+      res[side] = Number(((arith + harm) / 2).toFixed(1));
+    });
+    return res;
+  }
+
   function fmtEval(cp, mate) {
     if (mate !== null) return (mate > 0 ? '+M' : '-M') + Math.abs(mate);
     const v = (cp / 100).toFixed(1);
@@ -144,7 +167,7 @@
 
       subs[i] = {
         ply: i, moveNum: Math.ceil(i / 2), color: m.color, piece: m.piece,
-        playedSan: m.san, bestSan, label, cls,
+        playedSan: m.san, bestSan, label, cls, acc: moveAccuracy(drop),
         evalBefore: evBefore, evalAfter: evAfter,
         winWhite: wAfter, drop: Math.round(drop),
         fenBefore: st.fens[i - 1], fenAfter: st.fens[i],
@@ -159,6 +182,7 @@
     if (!raw) return false;
     try {
       st.subtitles = JSON.parse(raw);
+      st.accuracy = calcGameAccuracy(st.subtitles);
       $('btn-analyze').textContent = 'Analyzed ✓';
       if (window.App.Memory) window.App.Memory.recordGame(st);
       return true;
@@ -185,6 +209,7 @@
       }
       if (!abortFlag) {
         st.subtitles = buildSubtitles(evals);
+        st.accuracy = calcGameAccuracy(st.subtitles);
         window.App.saveAnalysisCache();
         if (window.App.Memory) window.App.Memory.recordGame(st);
         btn.textContent = 'Analyzed ✓';
