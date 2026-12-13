@@ -116,20 +116,28 @@
       </div>
     </div>
   </div>
-
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
     <script>
-    window.addEventListener('error', (e) => {
-      document.getElementById('move-badge').textContent = 'JS Error';
-      document.getElementById('subtitle-text').textContent = e.message + ' (' + (e.filename || '').split('/').pop() + ':' + e.lineno + ')';
-    });
+    window.onerror = function (m, s, l) {
+      document.getElementById('move-badge').textContent = 'ERR';
+      document.getElementById('subtitle-text').textContent =
+        m + ' [' + (s || '').split('/').pop() + ':' + l + ']';
+    };
   </script>
-
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
   <script src="./state.js"></script>
   <script src="./memory.js"></script>
   <script src="./board.js"></script>
   <script src="./engine.js"></script>
   <script src="./coach.js"></script>
+  <script>
+    if (!document.querySelector('.sq')) {
+      document.getElementById('move-badge').textContent = 'DIAG';
+      document.getElementById('subtitle-text').textContent =
+        'Chess:' + (typeof Chess) +
+        ' | State:' + !!(window.App && window.App.state) +
+        ' | Render:' + !!(window.App && window.App.renderPosition);
+    }
+  </script>
   <script>
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
   </script>
