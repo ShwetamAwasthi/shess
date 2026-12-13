@@ -29,6 +29,12 @@
     $('bot-mouth').setAttribute('d', MOUTHS[mood]);
   }
 
+  window.App.setBubble = function (text) {
+  const safe = String(text || '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  $('subtitle-text').innerHTML = safe.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  };
+
+
   window.App.unlockVoice = function () {
     if (!voiceOn || !('speechSynthesis' in window)) return;
     try {
