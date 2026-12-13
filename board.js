@@ -1,190 +1,226 @@
 (function () {
   const $ = (id) => document.getElementById(id);
   const st = window.App.state;
-  const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
-  const PIECE_URL = 'https://lichess1.org/assets/piece/cburnett/';
+  const SF_URL = 'https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js';
 
-  window.onerror = function (msg) {
-    $('move-badge').textContent = 'Error';
-    $('subtitle-text').textContent = String(msg);
+  let sfWorker = null, running = false, abortFlag = false;
+
+  function cacheKey() {
+    return 'cc_eval_' + st.moves.map((m) => m.san).join('').slice(0, 120) + '_' + st.moves.length;
+  }
+
+  window.App.saveAnalysisCache = function () {
+    if (!st.moves.length || !st.subtitles.length) return;
+    try { localStorage.setItem(cacheKey(), JSON.stringify(st.subtitles)); } catch {}
   };
 
-  function parseFenBoard(fen) {
-    const map = {};
-    const rows = fen.split(' ')[0].split('/');
-    for (let r = 0; r < 8; r++) {
-      let c = 0;
-      for (const ch of rows[r]) {
-        if (ch >= '1' && ch <= '8') c += Number(ch);
-        else {
-          map[FILES[c] + (8 - r)] = (ch === ch.toUpperCase() ? 'w' : 'b') + ch.toUpperCase();
-          c++;
+  function winWhite(cp, mate) {
+    if (mate !== null) return mate > 0 ? 100 : 0;
+    const c = Math.max(-1000, Math.min(1000, cp));
+    return Math.round(50 + 50 * (2 / (1 + Math.exp(-0.00368208 * c)) - 1));
+  }
+
+  function moveAccuracy(drop) {
+    const loss = Math.max(0, drop);
+    const raw = 103.1668 * Math.exp(-0.04354 * loss) - 3.1669;
+    return Math.max(0, Math.min(100, raw));
+  }
+
+  function calcGameAccuracy(subs) {
+    const res = { w: 100, b: 100 };
+    ['w', 'b'].forEach((side) => {
+      const vals = [];
+      for (let i = 1; i < subs.length; i++) {
+        if (subs[i] && subs[i].color === side) {
+          vals.push(typeof subs[i].acc === 'number' ? subs[i].acc : moveAccuracy(subs[i].drop || 0));
         }
       }
+      if (!vals.length) return;
+      const arith = vals.reduce((a, b) => a + b, 0) / vals.length;
+      const harm = vals.length / vals.reduce((a, b) => a + 1 / Math.max(b, 5), 0);
+      res[side] = Number(((arith + harm) / 2).toFixed(1));
+    });
+    return res;
+  }
+
+  function fmtEval(cp, mate) {
+    if (mate !== null) return (mate > 0 ? '+M' : '-M') + Math.abs(mate);
+    const v = (cp / 100).toFixed(1);
+    return cp > 0 ? '+' + v : v;
+  }
+
+  function uciToSanLine(fen, uciStr, limit) {
+    if (!uciStr) return '';
+    const tmp = new Chess(fen);
+    const parts = uciStr.trim().split(/\s+/).slice(0, limit || 5);
+    const out = [];
+    for (let i = 0; i < parts.length; i++) {
+      const u = parts[i];
+      const obj = { from: u.slice(0, 2), to: u.slice(2, 4) };
+      if (u[4]) obj.promotion = u[4];
+      const m = tmp.move(obj);
+      if (!m) break;
+      out.push(m.san);
     }
-    return map;
+    return out.join(' ');
   }
 
-  function sqCenter(sq) {
-    const f = FILES.indexOf(sq[0]);
-    const r = Number(sq[1]) - 1;
-    const col = st.orientation === 'white' ? f : 7 - f;
-    const row = st.orientation === 'white' ? 7 - r : r;
-    return [col * 100 + 50, row * 100 + 50];
-  }
-
-  window.App.drawArrows = function (arrows) {
-    const svg = $('arrow-layer');
-    if (!svg) return;
-    let defs = '<defs>', lines = '';
-    (arrows || []).forEach((a, i) => {
-      const [x1, y1] = sqCenter(a.from);
-      const [x2, y2] = sqCenter(a.to);
-      const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
-      const ex = x2 - (dx / len) * 18, ey = y2 - (dy / len) * 18;
-      defs += `<marker id="ah${i}" markerWidth="4" markerHeight="4" refX="2.2" refY="2" orient="auto">
-        <polygon points="0 0, 4 2, 0 4" fill="${a.color}"/></marker>`;
-      lines += `<line x1="${x1}" y1="${y1}" x2="${ex}" y2="${ey}" stroke="${a.color}"
-        stroke-width="14" stroke-linecap="round" opacity="0.85" marker-end="url(#ah${i})"/>`;
+  async function initEngine() {
+    if (sfWorker) return sfWorker;
+    const code = await fetch(SF_URL).then((r) => r.text());
+    const w = new Worker(URL.createObjectURL(new Blob([code], { type: 'application/javascript' })));
+    await new Promise((resolve) => {
+      w.onmessage = (e) => { if (String(e.data).includes('readyok')) resolve(); };
+      w.postMessage('uci'); w.postMessage('isready');
     });
-    svg.innerHTML = defs + '</defs>' + lines;
-  };
-
-  window.App.renderPosition = function () {
-    const board = $('board');
-    const pieces = parseFenBoard(st.fens[st.ply]);
-    const move = st.ply > 0 ? st.moves[st.ply - 1] : null;
-    const flip = st.orientation === 'black';
-
-    let html = '';
-    for (let row = 0; row < 8; row++) {
-      for (let col = 0; col < 8; col++) {
-        const f = flip ? 7 - col : col;
-        const r = flip ? row + 1 : 8 - row;
-        const sq = FILES[f] + r;
-        const isLight = (f + r) % 2 === 0;
-        const isLast = move && (move.from === sq || move.to === sq);
-        const p = pieces[sq];
-        html += `<div class="sq ${isLight ? 'light' : 'dark'}${isLast ? ' last' : ''}">`;
-        if (col === 0) html += `<span class="coord rank">${r}</span>`;
-        if (row === 7) html += `<span class="coord file">${FILES[f]}</span>`;
-        if (p) html += `<img class="piece" src="${PIECE_URL}${p}.svg" alt="${p}" />`;
-        html += '</div>';
-      }
-    }
-    html += '<svg id="arrow-layer" viewBox="0 0 800 800"></svg>';
-    board.innerHTML = html;
-
-    const topIsBlack = st.orientation === 'white';
-    $('players-top').textContent = topIsBlack ? st.headers.Black : st.headers.White;
-    $('players-bot').textContent = topIsBlack ? st.headers.White : st.headers.Black;
-
-    const badge = $('move-badge');
-    const sub = st.subtitles[st.ply];
-    badge.className = 'badge';
-    if (sub) {
-      badge.classList.add(sub.cls);
-      badge.textContent = `${sub.label} ${sub.evalAfter}`;
-      $('eval-fill').style.width = `${sub.winWhite}%`;
-      window.App.drawArrows(sub.arrows || []);
-    } else if (move) {
-      const num = Math.ceil(st.ply / 2);
-      badge.textContent = `${num}${move.color === 'w' ? '.' : '...'} ${move.san}`;
-      $('subtitle-text').textContent = 'Tap "Analyze" so Shess Bot can coach every move.';
-      $('eval-fill').style.width = '50%';
-    } else {
-      badge.textContent = 'Start';
-      $('subtitle-text').textContent = `${st.headers.White} vs ${st.headers.Black} (${st.headers.Result})`;
-      $('eval-fill').style.width = '50%';
-    }
-
-    document.querySelectorAll('.move-pill').forEach((el, idx) => {
-      const active = idx + 1 === st.ply;
-      el.classList.toggle('active', active);
-      const s = st.subtitles[idx + 1];
-      if (s && s.cls) el.classList.add('tag-' + s.cls);
-      if (active) el.scrollIntoView({ inline: 'center', behavior: 'smooth' });
-    });
-
-    if (window.App.onPlyChange) window.App.onPlyChange();
-  };
-
-  window.App.buildMoveStrip = function () {
-    const strip = $('move-strip');
-    strip.innerHTML = '';
-    st.moves.forEach((m, idx) => {
-      const btn = document.createElement('button');
-      btn.className = 'move-pill';
-      const num = Math.floor(idx / 2) + 1;
-      btn.textContent = m.color === 'w' ? `${num}. ${m.san}` : m.san;
-      btn.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        if (window.App.unlockVoice) window.App.unlockVoice();
-        goToPly(idx + 1);
-      });
-      strip.appendChild(btn);
-    });
-  };
-
-  function goToPly(n) {
-    st.ply = Math.max(0, Math.min(st.moves.length, n));
-    window.App.renderPosition();
-  }
-  window.App.goToPly = goToPly;
-
-  function bind(id, fn) {
-    $(id).addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      if (window.App.unlockVoice) window.App.unlockVoice();
-      fn();
-    });
-  }
-  bind('btn-first', () => goToPly(0));
-  bind('btn-prev', () => goToPly(st.ply - 1));
-  bind('btn-next', () => goToPly(st.ply + 1));
-  bind('btn-last', () => goToPly(st.moves.length));
-  bind('btn-flip', () => {
-    st.orientation = st.orientation === 'white' ? 'black' : 'white';
-    window.App.renderPosition();
-  });
-
-  const modal = $('import-modal');
-  $('chesscom-user').value = localStorage.getItem('cc_user') || '';
-  $('btn-import').onclick = () => modal.classList.remove('hidden');
-  $('btn-close-modal').onclick = () => modal.classList.add('hidden');
-
-  function activatePgn(pgn, user) {
-    if (!window.App.loadPgnIntoState(pgn, user)) return alert('Invalid PGN');
-    $('btn-analyze').disabled = false;
-    $('btn-analyze').textContent = 'Analyze';
-    window.App.buildMoveStrip();
-    if (window.App.tryLoadCachedAnalysis) window.App.tryLoadCachedAnalysis();
-    goToPly(0);
-    modal.classList.add('hidden');
+    sfWorker = w;
+    return w;
   }
 
-  $('btn-load-pgn').onclick = () => activatePgn($('pgn-input').value.trim(), '');
-  $('btn-fetch-user').onclick = async () => {
-    const user = $('chesscom-user').value.trim().toLowerCase();
-    if (!user) return;
-    localStorage.setItem('cc_user', user);
-    const list = $('game-list');
-    list.textContent = 'Loading games...';
+  async function cloudEval(fen) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 850);
     try {
-      const res = await fetch(`https://api.chess.com/pub/player/${user}/games/archives`);
-      const { archives } = await res.json();
-      const latest = await fetch(archives[archives.length - 1]).then((r) => r.json());
-      const games = latest.games.filter((g) => g.pgn && g.rules === 'chess').reverse().slice(0, 12);
-      list.innerHTML = '';
-      games.forEach((g) => {
-        const btn = document.createElement('button');
-        btn.className = 'game-item';
-        btn.innerHTML = `<span>${g.white.username} vs ${g.black.username}</span><span>${g.time_class}</span>`;
-        btn.onclick = () => activatePgn(g.pgn, user);
-        list.appendChild(btn);
-      });
-    } catch { list.textContent = 'Could not fetch games. Check username.'; }
+      const res = await fetch('https://lichess.org/api/cloud-eval?fen=' + encodeURIComponent(fen), { signal: ctrl.signal });
+      clearTimeout(t);
+      if (!res.ok) return null;
+      const data = await res.json();
+      const pvObj = data.pvs && data.pvs[0];
+      if (!pvObj) return null;
+      return {
+        cp: pvObj.cp !== undefined ? pvObj.cp : 0,
+        mate: pvObj.mate !== undefined ? pvObj.mate : null,
+        pv: pvObj.moves || '',
+        bestMove: (pvObj.moves || '').split(' ')[0] || ''
+      };
+    } catch { clearTimeout(t); return null; }
+  }
+
+  function localEval(worker, fen, depth) {
+    const tmp = new Chess(fen);
+    if (tmp.in_checkmate()) {
+      const wm = tmp.turn() === 'w';
+      return Promise.resolve({ cp: wm ? -9999 : 9999, mate: wm ? -1 : 1, pv: '', bestMove: '' });
+    }
+    if (tmp.in_draw()) return Promise.resolve({ cp: 0, mate: null, pv: '', bestMove: '' });
+
+    const flip = fen.split(' ')[1] === 'b' ? -1 : 1;
+    return new Promise((resolve) => {
+      let best = { cp: 0, mate: null, pv: '', bestMove: '' };
+      const timer = setTimeout(() => worker.postMessage('stop'), 3500);
+      worker.onmessage = (e) => {
+        const line = String(e.data);
+        if (line.startsWith('info ') && line.includes(' score ')) {
+          const cpM = line.match(/score cp (-?\d+)/);
+          const mateM = line.match(/score mate (-?\d+)/);
+          const pvM = line.match(/ pv (.+)$/);
+          if (cpM) { best.cp = Number(cpM[1]) * flip; best.mate = null; }
+          if (mateM) { best.mate = Number(mateM[1]) * flip; best.cp = best.mate > 0 ? 9999 : -9999; }
+          if (pvM) best.pv = pvM[1].trim();
+        } else if (line.startsWith('bestmove')) {
+          clearTimeout(timer);
+          best.bestMove = line.split(' ')[1] || best.pv.split(' ')[0] || '';
+          resolve(best);
+        }
+      };
+      worker.postMessage('position fen ' + fen);
+      worker.postMessage('go depth ' + depth);
+    });
+  }
+
+  function buildSubtitles(evals) {
+    const subs = [];
+    for (let i = 1; i <= st.moves.length; i++) {
+      const m = st.moves[i - 1];
+      const before = evals[i - 1], after = evals[i];
+      const wBefore = winWhite(before.cp, before.mate);
+      const wAfter = winWhite(after.cp, after.mate);
+      const drop = m.color === 'w' ? wBefore - wAfter : (100 - wBefore) - (100 - wAfter);
+      const playedUci = m.from + m.to + (m.promotion || '');
+      const isBest = playedUci === before.bestMove || drop <= 1.5;
+
+      let label = 'Best', cls = 'best';
+      if (!isBest) {
+        if (drop <= 4.5) { label = 'Good'; cls = 'good'; }
+        else if (drop <= 9) { label = 'Inaccuracy'; cls = 'inaccuracy'; }
+        else if (drop <= 18) { label = 'Mistake'; cls = 'mistake'; }
+        else { label = 'Blunder'; cls = 'blunder'; }
+      }
+
+      const bestSan = uciToSanLine(st.fens[i - 1], before.bestMove, 1) || m.san;
+      const bestLine = uciToSanLine(st.fens[i - 1], before.pv, 5);
+      const refutation = uciToSanLine(st.fens[i], after.pv, 5);
+      const evBefore = fmtEval(before.cp, before.mate);
+      const evAfter = fmtEval(after.cp, after.mate);
+
+      const arrows = [];
+      if (before.bestMove && before.bestMove.length >= 4) {
+        arrows.push({ from: before.bestMove.slice(0, 2), to: before.bestMove.slice(2, 4), color: '#22c55e' });
+      }
+      if (cls === 'inaccuracy' || cls === 'mistake' || cls === 'blunder') {
+        arrows.push({ from: m.from, to: m.to, color: cls === 'blunder' ? '#ef4444' : '#f97316' });
+      }
+
+      const text = isBest
+        ? `Played ${m.san} (${evAfter}). Best move here!`
+        : `Played ${m.san}. Best was ${bestSan} (${bestLine || bestSan}).`;
+
+      subs[i] = {
+        ply: i, moveNum: Math.ceil(i / 2), color: m.color, piece: m.piece,
+        playedSan: m.san, bestSan, label, cls, acc: moveAccuracy(drop),
+        evalBefore: evBefore, evalAfter: evAfter,
+        winWhite: wAfter, drop: Math.round(drop),
+        fenBefore: st.fens[i - 1], fenAfter: st.fens[i],
+        bestLine, refutation, text, aiText: '', arrows
+      };
+    }
+    return subs;
+  }
+
+  window.App.tryLoadCachedAnalysis = function () {
+    const raw = localStorage.getItem(cacheKey());
+    if (!raw) return false;
+    try {
+      st.subtitles = JSON.parse(raw);
+      st.accuracy = calcGameAccuracy(st.subtitles);
+      $('btn-analyze').textContent = 'Analyzed ✓';
+      if (window.App.Memory) window.App.Memory.recordGame(st);
+      return true;
+    } catch { return false; }
   };
 
-  window.App.renderPosition();
+  $('btn-analyze').onclick = async function () {
+    if (!st.moves.length) return;
+    if (running) { abortFlag = true; return; }
+    running = true; abortFlag = false;
+    const btn = $('btn-analyze');
+    btn.textContent = 'Loading SF...';
+
+    try {
+      const worker = await initEngine();
+      const total = st.fens.length;
+      const evals = new Array(total);
+      for (let i = 0; i < total; i++) {
+        if (abortFlag) break;
+        btn.textContent = `Scan ${i + 1}/${total}`;
+        let res = i <= 10 ? await cloudEval(st.fens[i]) : null;
+        if (!res) res = await localEval(worker, st.fens[i], 11);
+        evals[i] = res;
+      }
+      if (!abortFlag) {
+        st.subtitles = buildSubtitles(evals);
+        st.accuracy = calcGameAccuracy(st.subtitles);
+        window.App.saveAnalysisCache();
+        if (window.App.Memory) window.App.Memory.recordGame(st);
+        btn.textContent = 'Analyzed ✓';
+        window.App.renderPosition();
+      } else {
+        btn.textContent = 'Analyze';
+      }
+    } catch (err) {
+      btn.textContent = 'Retry';
+      $('subtitle-text').textContent = 'Engine error: ' + err.message;
+    }
+    running = false;
+  };
 })();
