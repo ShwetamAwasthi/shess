@@ -6,7 +6,8 @@ window.App.state = {
   headers: { White: 'White', Black: 'Black', Result: '*' },
   ply: 0,
   orientation: 'white',
-  subtitles: []
+  subtitles: [],
+  accuracy: null
 };
 
 window.App.loadPgnIntoState = function (pgn, focusUser) {
@@ -16,10 +17,7 @@ window.App.loadPgnIntoState = function (pgn, focusUser) {
   }
   const game = new Chess();
   let ok = game.load_pgn(pgn);
-  if (!ok) {
-    const cleaned = pgn.replace(/\{[^}]*\}/g, '');
-    ok = game.load_pgn(cleaned);
-  }
+  if (!ok) ok = game.load_pgn(pgn.replace(/\{[^}]*\}/g, ''));
   if (!ok) return false;
 
   const headers = game.header();
@@ -43,6 +41,7 @@ window.App.loadPgnIntoState = function (pgn, focusUser) {
   };
   st.ply = 0;
   st.subtitles = [];
+  st.accuracy = null;
 
   const blackName = st.headers.Black.toLowerCase();
   st.orientation = focusUser && blackName === focusUser.toLowerCase() ? 'black' : 'white';
