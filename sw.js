@@ -1,8 +1,8 @@
-const CACHE = 'shess-v5';
+const CACHE = 'shess-v6';
 const ASSETS = [
   './', './index.html', './style.css', './state.js',
   './memory.js', './board.js', './engine.js', './coach.js',
-  './manifest.json', './icon.png'
+  './manifest.json', './icon.png', './play.js'
 ];
 
 self.addEventListener('install', (e) => {
