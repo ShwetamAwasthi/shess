@@ -30,14 +30,13 @@
     if (av) av.classList.toggle('speaking', !!on);
   }
 
-    function unlock() {
+  function unlock() {
     if (!unlocked) {
       unlocked = true;
       player.src = SILENT_WAV;
       player.play().catch(() => { unlocked = false; });
     }
   }
-
 
   function stop() {
     reqId++;
@@ -103,7 +102,7 @@
     return /wav|mp3|mpeg|ogg/i.test(mime) ? `data:${mime};base64,${inline.data}` : pcmToWavUrl(inline.data, 24000);
   }
 
-    async function runSpeak(clean, myReq, isTest) {
+  async function runSpeak(clean, myReq, isTest) {
     const voiceId = localStorage.getItem('shess_voice_id') || 'ai:Fenrir';
     const persona = getPersona();
     const provider = localStorage.getItem('shess_provider') || 'gemini';
@@ -144,9 +143,12 @@
     speakDevice(clean, persona);
   }
 
+  function speak(text, force, isTest) {
+    const voiceOn = localStorage.getItem('shess_voice') !== 'off';
+    if ((!voiceOn && !force) || !text) return;
+    const clean = String(text).replace(/[*#`_$]/g, '').replace(/\.\.\./g, ' ').trim();
+    if (!clean) return;
 
-
-        
     stop();
     const myReq = ++reqId;
     const voiceId = localStorage.getItem('shess_voice_id') || 'ai:Fenrir';
@@ -163,4 +165,4 @@
   window.App = window.App || {};
   window.App.unlockVoice = unlock;
   window.App.Voice = { speak, stop, unlock, getPersona, PERSONAS, TESTS };
-  }})();
+})();
