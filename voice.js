@@ -30,16 +30,14 @@
     if (av) av.classList.toggle('speaking', !!on);
   }
 
-  function unlock() {
+    function unlock() {
     if (!unlocked) {
       unlocked = true;
       player.src = SILENT_WAV;
-      player.play().then(() => { player.pause(); player.currentTime = 0; }).catch(() => { unlocked = false; });
-    }
-    if ('speechSynthesis' in window) {
-      try { const u = new SpeechSynthesisUtterance(''); u.volume = 0; window.speechSynthesis.speak(u); } catch {}
+      player.play().catch(() => { unlocked = false; });
     }
   }
+
 
   function stop() {
     reqId++;
@@ -128,13 +126,17 @@
         player.src = url;
         await player.play();
         return;
-          } catch (err) {
-      $('bot-avatar')?.classList.remove('thinking');
-      if (myReq !== reqId) return;
-      if (isTest && window.App.setBubble) window.App.setBubble('Voice error: ' + err.message);
-      if (!navigator.onLine) speakDevice(clean, persona);
-      return;
-    }
+               } catch (err) {
+        $('bot-avatar')?.classList.remove('thinking');
+        if (myReq !== reqId) return;
+        if (isTest) {
+          if (window.App.setBubble) window.App.setBubble('Voice error: ' + err.message);
+          alert('Voice error: ' + err.message);
+        }
+        if (!navigator.onLine) speakDevice(clean, persona);
+        return;
+      }
+
 
         
     stop();
