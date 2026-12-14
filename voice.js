@@ -103,15 +103,21 @@
     return /wav|mp3|mpeg|ogg/i.test(mime) ? `data:${mime};base64,${inline.data}` : pcmToWavUrl(inline.data, 24000);
   }
 
-  async function runSpeak(clean, myReq, isTest) {
+    async function runSpeak(clean, myReq, isTest) {
     const voiceId = localStorage.getItem('shess_voice_id') || 'ai:Fenrir';
     const persona = getPersona();
     const provider = localStorage.getItem('shess_provider') || 'gemini';
     const key = (localStorage.getItem('shess_api_key') || '').trim();
 
-    if (voiceId.startsWith('ai:') && provider === 'gemini' && key) {
+    if (voiceId.startsWith('ai:')) {
+      if (provider !== 'gemini' || !key) {
+        const msg = !key ? 'Voice skipped: No API key saved (Menu -> Key).' : 'Voice skipped: AI voice requires Gemini provider.';
+        if (window.App.setBubble) window.App.setBubble(msg);
+        if (isTest) alert(msg);
+        return;
+      }
       const voiceName = voiceId.slice(3);
-      const cacheKey = `${voiceName}\vert{}${clean}`;
+      const cacheKey = `${voiceName}|${clean}`;
       try {
         let url = cache.get(cacheKey);
         if (!url) {
@@ -126,16 +132,18 @@
         player.src = url;
         await player.play();
         return;
-               } catch (err) {
+      } catch (err) {
         $('bot-avatar')?.classList.remove('thinking');
         if (myReq !== reqId) return;
-        if (isTest) {
-          if (window.App.setBubble) window.App.setBubble('Voice error: ' + err.message);
-          alert('Voice error: ' + err.message);
-        }
-        if (!navigator.onLine) speakDevice(clean, persona);
+        const msg = 'Voice error: ' + err.message;
+        if (window.App.setBubble) window.App.setBubble(msg);
+        if (isTest) alert(msg);
         return;
       }
+    }
+    speakDevice(clean, persona);
+  }
+
 
 
         
