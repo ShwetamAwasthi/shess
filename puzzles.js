@@ -25,22 +25,22 @@
     { name: 'MagnusClone', pts: 2850 }
   ];
 
-  const PUZZLES = [
-    { id: 1, diff: 'Easy', time: 30, base: 25, title: 'Back-Rank Mate in 1', fen: '6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1', moves: ['d1d8'] },
-    { id: 2, diff: 'Easy', time: 30, base: 25, title: 'Scholar Strike (Mate in 1)', fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4', moves: ['h5f7'] },
-    { id: 3, diff: 'Easy', time: 30, base: 25, title: 'Smothered Mate in 1', fen: '6rk/6pp/7N/8/8/8/6PP/6K1 w - - 0 1', moves: ['h6f7'] },
-    { id: 4, diff: 'Easy', time: 30, base: 25, title: 'Ladder Mate in 1', fen: '3k4/R7/8/8/8/8/1Q6/6K1 w - - 0 1', moves: ['b2b8'] },
-    { id: 5, diff: 'Easy', time: 30, base: 25, title: 'Battery Mate on g7', fen: '5rk1/5ppp/8/8/6Q1/8/1B3PPP/6K1 w - - 0 1', moves: ['g4g7'] },
-    { id: 6, diff: 'Easy', time: 30, base: 25, title: 'Black Back-Rank Mate', fen: '3r2k1/5ppp/8/8/8/8/5PPP/6K1 b - - 0 1', moves: ['d8d1'] },
-    { id: 7, diff: 'Easy', time: 30, base: 25, title: 'Black Battery Mate', fen: '6k1/1b3ppp/8/8/6q1/8/5PPP/5RK1 b - - 0 1', moves: ['g4g2'] },
-    { id: 8, diff: 'Medium', time: 45, base: 45, title: 'Arabian Mate in 1', fen: '7k/8/5N2/8/8/8/6R1/6K1 w - - 0 1', moves: ['g2g8'] },
-    { id: 9, diff: 'Medium', time: 45, base: 45, title: 'Corner Rook Mate', fen: '7k/5K2/8/8/8/8/8/R7 w - - 0 1', moves: ['a1h1'] },
-    { id: 10, diff: 'Medium', time: 45, base: 45, title: 'Swallow Tail Mate', fen: '3rkr2/8/8/2B5/7Q/8/8/4K3 w - - 0 1', moves: ['h4e7'] },
-    { id: 11, diff: 'Medium', time: 45, base: 45, title: 'Royal Knight Fork (Win Q)', fen: '4k3/pppq1p1p/8/8/4N3/8/PPP2PPP/4K3 w - - 0 1', moves: ['e4f6', 'e8d8', 'f6d7'] },
-    { id: 12, diff: 'Medium', time: 45, base: 45, title: 'Bishop Skewer (Win R)', fen: '5r2/8/3k4/8/8/8/8/2B3K1 w - - 0 1', moves: ['c1a3', 'd6e6', 'a3f8'] },
-    { id: 13, diff: 'Hard', time: 60, base: 70, title: 'Double Check Mate!', fen: '3qkb2/3p4/8/8/4B3/8/8/4R1K1 w - - 0 1', moves: ['e4g6'] },
-    { id: 14, diff: 'Hard', time: 60, base: 70, title: 'Anastasia Mate in 2', fen: '7k/4N1pp/8/7Q/8/3R4/8/6K1 w - - 0 1', moves: ['h5h7', 'h8h7', 'd3h3'] },
-    { id: 15, diff: 'Hard', time: 60, base: 70, title: 'Philidor Smothered Mate in 2', fen: '5r1k/6pp/7N/8/8/1Q6/6PP/6K1 w - - 0 1', moves: ['b3g8', 'f8g8', 'h6f7'] }
+  const FALLBACK_PUZZLES = [
+    { title: 'Back-Rank Mate in 1', fen: '6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1', moves: ['d1d8'] },
+    { title: 'Scholar Strike (Mate in 1)', fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4', moves: ['h5f7'] },
+    { title: 'Smothered Mate in 1', fen: '6rk/6pp/7N/8/8/8/6PP/6K1 w - - 0 1', moves: ['h6f7'] },
+    { title: 'Ladder Mate in 1', fen: '3k4/R7/8/8/8/8/1Q6/6K1 w - - 0 1', moves: ['b2b8'] },
+    { title: 'Battery Mate on g7', fen: '5rk1/5ppp/8/8/6Q1/8/1B3PPP/6K1 w - - 0 1', moves: ['g4g7'] },
+    { title: 'Black Back-Rank Mate', fen: '3r2k1/5ppp/8/8/8/8/5PPP/6K1 b - - 0 1', moves: ['d8d1'] },
+    { title: 'Black Battery Mate', fen: '6k1/1b3ppp/8/8/6q1/8/5PPP/5RK1 b - - 0 1', moves: ['g4g2'] },
+    { title: 'Arabian Mate in 1', fen: '7k/8/5N2/8/8/8/6R1/6K1 w - - 0 1', moves: ['g2g8'] },
+    { title: 'Corner Rook Mate', fen: '7k/5K2/8/8/8/8/8/R7 w - - 0 1', moves: ['a1h1'] },
+    { title: 'Swallow Tail Mate', fen: '3rkr2/8/8/2B5/7Q/8/8/4K3 w - - 0 1', moves: ['h4e7'] },
+    { title: 'Royal Knight Fork (Win Q)', fen: '4k3/pppq1p1p/8/8/4N3/8/PPP2PPP/4K3 w - - 0 1', moves: ['e4f6', 'e8d8', 'f6d7'] },
+    { title: 'Bishop Skewer (Win R)', fen: '5r2/8/3k4/8/8/8/8/2B3K1 w - - 0 1', moves: ['c1a3', 'd6e6', 'a3f8'] },
+    { title: 'Double Check Mate!', fen: '3qkb2/3p4/8/8/4B3/8/8/4R1K1 w - - 0 1', moves: ['e4g6'] },
+    { title: 'Anastasia Mate in 2', fen: '7k/4N1pp/8/7Q/8/3R4/8/6K1 w - - 0 1', moves: ['h5h7', 'h8h7', 'd3h3'] },
+    { title: 'Philidor Smothered Mate in 2', fen: '5r1k/6pp/7N/8/8/1Q6/6PP/6K1 w - - 0 1', moves: ['b3g8', 'f8g8', 'h6f7'] }
   ];
 
   const GLYPHS = {
@@ -59,6 +59,7 @@
   let timeLeft = 0;
   let timer = null;
   let active = false;
+  let loading = false;
   let hiddenEls = [];
 
   function loadStats() {
@@ -68,11 +69,10 @@
         points: Number(s.points) || 0,
         solved: Number(s.solved) || 0,
         streak: Number(s.streak) || 0,
-        bestStreak: Number(s.bestStreak) || 0,
-        lastIdx: Number.isInteger(s.lastIdx) ? s.lastIdx : -1
+        bestStreak: Number(s.bestStreak) || 0
       };
     } catch {
-      return { points: 0, solved: 0, streak: 0, bestStreak: 0, lastIdx: -1 };
+      return { points: 0, solved: 0, streak: 0, bestStreak: 0 };
     }
   }
 
@@ -93,10 +93,85 @@
     timer = null;
   }
 
-  function pickNextPuzzle() {
-    stats.lastIdx = (stats.lastIdx + 1) % PUZZLES.length;
-    saveStats();
-    startPuzzle(PUZZLES[stats.lastIdx]);
+  function enrichPuzzle(raw) {
+    const lgIdx = getLeague(stats.points).idx;
+    const playerMoves = Math.ceil(raw.moves.length / 2);
+    const diff = playerMoves <= 1 ? 'Easy' : playerMoves === 2 ? 'Medium' : 'Hard';
+    const baseTime = playerMoves <= 1 ? 35 : playerMoves === 2 ? 48 : 65;
+    const time = Math.max(15, baseTime - lgIdx * 4);
+    const base = (playerMoves <= 1 ? 25 : playerMoves === 2 ? 45 : 70) + lgIdx * 5;
+    return { ...raw, diff, time, base, playerMoves };
+  }
+
+  function parseChessComPuzzle(data) {
+    if (!data || !data.fen || !data.pgn) return null;
+    try {
+      const tmp = new Chess(data.fen);
+      let body = data.pgn
+        .replace(/\[[^\]]*\]/g, ' ')
+        .replace(/\{[^}]*\}/g, ' ')
+        .replace(/\([^)]*\)/g, ' ');
+      const tokens = body
+        .replace(/\d+\.+/g, ' ')
+        .replace(/1-0|0-1|1\/2-1\/2|\*/g, ' ')
+        .replace(/[!?]+/g, '')
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
+
+      const uci = [];
+      for (const tok of tokens) {
+        const m = tmp.move(tok, { sloppy: true });
+        if (!m) break;
+        uci.push(m.from + m.to + (m.promotion || ''));
+      }
+      if (!uci.length) return null;
+      return {
+        title: (data.title || 'Live Random Tactic').slice(0, 38),
+        fen: data.fen,
+        moves: uci,
+        live: true
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  async function fetchLivePuzzle() {
+    const lgIdx = getLeague(stats.points).idx;
+    const wantMinPlies = lgIdx >= 4 ? 5 : lgIdx >= 2 ? 3 : 1;
+    let best = null;
+
+    for (let i = 0; i < 3; i++) {
+      try {
+        const res = await fetch('https://api.chess.com/pub/puzzle/random', { cache: 'no-store' });
+        if (!res.ok) continue;
+        const parsed = parseChessComPuzzle(await res.json());
+        if (!parsed) continue;
+        if (!best || parsed.moves.length > best.moves.length) best = parsed;
+        if (parsed.moves.length >= wantMinPlies) return enrichPuzzle(parsed);
+      } catch {
+        break;
+      }
+    }
+    if (best) return enrichPuzzle(best);
+
+    const pool = lgIdx >= 2
+      ? FALLBACK_PUZZLES.filter((p) => p.moves.length >= 3)
+      : FALLBACK_PUZZLES;
+    const pick = pool[Math.floor(Math.random() * pool.length)] || FALLBACK_PUZZLES[0];
+    return enrichPuzzle(pick);
+  }
+
+  async function pickNextPuzzle() {
+    if (loading) return;
+    stopTimer();
+    active = false;
+    loading = true;
+    setStatus('🔄 Fetching random puzzle...', '');
+    const p = await fetchLivePuzzle();
+    loading = false;
+    startPuzzle(p);
   }
 
   function startPuzzle(p) {
@@ -119,7 +194,7 @@
         stopTimer();
         stats.streak = 0;
         saveStats();
-        setStatus('⏰ Time up! Solution starts with ' + cur.moves[0].toUpperCase() + '. Tap Next.', 'err');
+        setStatus('⏰ Time up! Best move: ' + cur.moves[step].slice(0, 4).toUpperCase() + '. Tap Next.', 'err');
       }
     }, 100);
   }
@@ -169,7 +244,8 @@
             lastMove = { from: opp.slice(0, 2), to: opp.slice(2, 4) };
             step++;
             renderBoard();
-            setStatus('Your turn — finish the tactic!', '');
+            if (step >= cur.moves.length) finishSolved();
+            else setStatus('Your turn — keep going!', '');
           }, 350);
         }
       } else {
@@ -311,12 +387,18 @@
       return;
     }
 
-    if (!cur) { pickNextPuzzle(); return; }
+    if (!cur) {
+      body.innerHTML = '<div id="pz-status" class="pz-status">🔄 Fetching random puzzle...</div>';
+      pickNextPuzzle();
+      return;
+    }
+
     const turnLabel = cur.fen.split(' ')[1] === 'w' ? 'White to move' : 'Black to move';
+    const srcTag = cur.live ? '🌐 Live' : '📦 Offline';
 
     body.innerHTML = `
       <div class="pz-meta">
-        <div><strong>${cur.title}</strong><div class="pz-sub">${cur.diff} • ${turnLabel} • Streak ${stats.streak}🔥</div></div>
+        <div><strong>${cur.title}</strong><div class="pz-sub">${srcTag} • ${cur.diff} (${cur.playerMoves}m) • ${turnLabel} • ${stats.streak}🔥</div></div>
         <div class="pz-badge" style="color:${lg.cur.color}">${lg.cur.icon} ${lg.cur.name}</div>
       </div>
       <div class="pz-timer-wrap"><div class="pz-timer-bar"><div id="pz-timer-fill"></div></div><span id="pz-timer-txt">${Math.ceil(timeLeft)}s</span></div>
@@ -363,8 +445,7 @@
         }
       });
       pv.classList.remove('hidden');
-      if (!cur) pickNextPuzzle();
-      else render();
+      render();
     } else {
       stopTimer();
       pv.classList.add('hidden');
