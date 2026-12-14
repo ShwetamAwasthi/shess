@@ -18,6 +18,12 @@
       <button id="btn-import" class="btn">+ Game</button>
     </div>
   </header>
+  <nav id="mode-tabs" class="mode-tabs">
+  <button id="tab-mode-analysis" class="mode-tab active">Analysis</button>
+  <button id="tab-mode-puzzles" class="mode-tab">🧩 Puzzles & League</button>
+</nav>
+<section id="puzzle-view" class="hidden"></section>
+
 
   <!-- Inline Shess Bot Coach Bar (Never covers the board) -->
   <section class="coach-bar">
@@ -158,6 +164,7 @@
   <script src="./voice.js"></script>
   <script src="./coach.js"></script>
   <script src="./play.js"></script>
+  <script src="./puzzles.js"></script>
   <script>
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
   </script>
