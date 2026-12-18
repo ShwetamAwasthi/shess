@@ -107,9 +107,11 @@
     return data.choices?.[0]?.message?.content?.trim() || 'No response.';
   }
 
+  window.App.callLLM = callLLM;
+
   async function explainPly(ply, force) {
     const sub = st.subtitles[ply];
-    if (!sub) return;
+    if (!sub || sub.isBookmark) return;
     const persona = getPersona();
     const cached = getCachedAi(sub, persona);
     if (cached && !force) { window.App.setBubble(cached); V.speak(cached); return; }
@@ -150,8 +152,16 @@
     clearTimeout(debounceTimer);
     V.stop();
     $('bot-avatar').classList.remove('thinking');
+    if (window.App.Library) window.App.Library.syncBookmarkBtn();
+
     const sub = st.subtitles[st.ply];
     if (!sub) { setMood('idle'); return; }
+    if (sub.isBookmark) {
+      setMood(sub.cls || 'idle');
+      window.App.setBubble(sub.text);
+      return;
+    }
+
     const persona = getPersona();
     const cached = getCachedAi(sub, persona);
     setMood(sub.cls);
@@ -171,16 +181,21 @@
   function renderMemory() {
     if (!window.App.Memory) return;
     const mem = window.App.Memory.load();
+    const ds = window.App.Memory.getDrillStats ? window.App.Memory.getDrillStats() : { total: 0, mastered: 0, due: 0 };
     const box = $('memory-panel');
     if (!mem.gameIds.length) { box.innerHTML = '<div class="mem-card">No games remembered yet. Load and Analyze a game first.</div>'; return; }
     const habits = window.App.Memory.topEntries(mem.habits, 5);
     const pieces = window.App.Memory.topEntries(mem.pieces, 4);
     box.innerHTML = `
-      <div class="mem-card"><strong>Games Reviewed: ${mem.gameIds.length}</strong><div style="color:#94a3b8;font-size:12px;margin-top:4px;">Opening: ${mem.phases.opening} • Mid: ${mem.phases.middlegame} • End: ${mem.phases.endgame} mistakes</div></div>
+      <div class="mem-card">
+        <strong>Games Reviewed: ${mem.gameIds.length}</strong>
+        <div style="color:#94a3b8;font-size:12px;margin-top:4px;">Opening: ${mem.phases.opening} • Mid: ${mem.phases.middlegame} • End: ${mem.phases.endgame} mistakes</div>
+        <div style="color:#86efac;font-size:12px;margin-top:4px;">🎯 Personal Drills: ${ds.mastered}/${ds.total} mastered (${ds.due} due now)</div>
+      </div>
       <div class="mem-card"><strong>Frequent Repeated Mistakes</strong>${habits.length ? habits.map(([k, v]) => `<div class="mem-row"><span>${k}</span><b>${v}x</b></div>`).join('') : '<div class="mem-row">No major blunders logged yet!</div>'}</div>
       <div class="mem-card"><strong>Most Blundered Pieces</strong>${pieces.map(([k, v]) => `<div class="mem-row"><span>${k}</span><b>${v}x</b></div>`).join('')}</div>
       <div class="row"><button id="btn-audit-habits" class="btn ai-btn full">Coach Me on My Habits</button><button id="btn-reset-mem" class="btn">Reset</button></div>
-      <div class="mem-card"><strong>Recent Reviewed Games</strong>${mem.games.slice(0, 8).map((g) => `<div class="mem-row"><span>vs ${g.vs} (${g.result})</span><span>${g.blunders}?? ${g.mistakes}?</span></div>`).join('')}</div>`;
+      <div class="mem-card"><strong>Recent Reviewed Games</strong>${mem.games.slice(0, 8).map((g) => `<div class="mem-row"><span>vs ${g.vs} (${g.result})${g.acc ? ` • ${g.acc}%` : ''}</span><span>${g.blunders}?? ${g.mistakes}?</span></div>`).join('')}</div>`;
     $('btn-reset-mem').onclick = () => { if (confirm('Clear all game memory?')) { window.App.Memory.clear(); renderMemory(); } };
     $('btn-audit-habits').onclick = () => { setDrawerTab('general'); sendGeneral('Review my chess memory profile and tell me my top 2 repeated mistakes and how to fix them.'); };
   }
@@ -191,9 +206,32 @@
       box.innerHTML = `<div class="msg assistant">${getPersona() === 'desi' ? 'Shess Bot ready hai bhai! Kuch bhi pooch ya Memory mein jaake apni habits check kar.' : 'Shess Bot ready. Ask anything—or tap "Coach Me on My Habits" in Memory.'}</div>`;
       return;
     }
-    generalLog.forEach((m) => {
-      const div = document.createElement('div'); div.className = 'msg ' + m.role; div.textContent = m.text;
-      if (m.role === 'assistant') div.onclick = () => { V.unlock(); V.speak(m.text); };
+    generalLog.forEach((m, idx) => {
+      const div = document.createElement('div'); div.className = 'msg ' + m.role;
+      const body = document.createElement('div'); body.textContent = m.text;
+      div.appendChild(body);
+
+      if (m.role === 'assistant' && !m.text.endsWith('...')) {
+        const bar = document.createElement('div'); bar.className = 'msg-bar';
+        const spk = document.createElement('button'); spk.className = 'msg-act'; spk.textContent = '🔊';
+        spk.onclick = () => { V.unlock(); V.speak(m.text, true); };
+        bar.appendChild(spk);
+
+        if (window.App.Library) {
+          const lid = 'chat:' + m.text.slice(0, 60);
+          const prevUser = idx > 0 && generalLog[idx - 1].role === 'user' ? generalLog[idx - 1].text : 'Coach Lesson';
+          const sv = document.createElement('button'); sv.className = 'msg-act';
+          const syncSv = () => {
+            const on = window.App.Library.isSaved(lid);
+            sv.textContent = on ? '★ Saved' : '☆ Save';
+            sv.classList.toggle('saved', on);
+          };
+          syncSv();
+          sv.onclick = () => { window.App.Library.toggleLesson(lid, prevUser, m.text, 'Lesson'); syncSv(); };
+          bar.appendChild(sv);
+        }
+        div.appendChild(bar);
+      }
       box.appendChild(div);
     });
     box.scrollTop = box.scrollHeight;
@@ -217,10 +255,14 @@
   function setDrawerTab(t) {
     drawerTab = t;
     $('tab-memory').classList.toggle('active', t === 'memory');
+    if ($('tab-saved')) $('tab-saved').classList.toggle('active', t === 'saved');
     $('tab-general').classList.toggle('active', t === 'general');
     $('memory-panel').classList.toggle('hidden', t !== 'memory');
+    if ($('saved-panel')) $('saved-panel').classList.toggle('hidden', t !== 'saved');
     $('chat-area').classList.toggle('hidden', t !== 'general');
-    if (t === 'memory') renderMemory(); else renderChat();
+    if (t === 'memory') renderMemory();
+    else if (t === 'saved' && window.App.Library) window.App.Library.render($('saved-panel'));
+    else renderChat();
   }
 
   function savePrefs() {
@@ -241,13 +283,14 @@
   $('btn-coach').onclick = () => { $('coach-drawer').classList.remove('hidden'); if (!localStorage.getItem('shess_api_key')) $('coach-settings').classList.remove('hidden'); setDrawerTab(drawerTab); };
   $('btn-close-coach').onclick = () => $('coach-drawer').classList.add('hidden');
   $('tab-memory').onclick = () => setDrawerTab('memory');
+  if ($('tab-saved')) $('tab-saved').onclick = () => setDrawerTab('saved');
   $('tab-general').onclick = () => setDrawerTab('general');
   $('btn-settings').onclick = () => $('coach-settings').classList.toggle('hidden');
   $('btn-voice').onclick = () => { voiceOn = !voiceOn; localStorage.setItem('shess_voice', voiceOn ? 'on' : 'off'); $('btn-voice').textContent = voiceOn ? 'Voice: ON' : 'Voice: OFF'; if (!voiceOn) V.stop(); };
   ['coach-persona', 'voice-select'].forEach((id) => {
     if ($(id)) $(id).onchange = () => {
       savePrefs();
-      if (id === 'coach-persona' && st.subtitles[st.ply]) {
+      if (id === 'coach-persona' && st.subtitles[st.ply] && !st.subtitles[st.ply].isBookmark) {
         const sub = st.subtitles[st.ply];
         window.App.setBubble(getCachedAi(sub, getPersona()) || formatLocalSub(sub, getPersona()));
       }

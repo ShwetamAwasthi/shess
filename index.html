@@ -19,15 +19,14 @@
     </div>
   </header>
   <nav id="mode-tabs" class="mode-tabs">
-  <button id="tab-mode-analysis" class="mode-tab active">Analysis</button>
-  <button id="tab-mode-puzzles" class="mode-tab">🧩 Puzzles & League</button>
-</nav>
-<section id="puzzle-view" class="hidden"></section>
-
+    <button id="tab-mode-analysis" class="mode-tab active">Analysis</button>
+    <button id="tab-mode-puzzles" class="mode-tab">🧩 Puzzles & League</button>
+  </nav>
+  <section id="puzzle-view" class="hidden"></section>
 
   <!-- Inline Shess Bot Coach Bar (Never covers the board) -->
   <section class="coach-bar">
-   <div id="bot-avatar" class="avatar mood-idle" title="Tap to replay voice">
+    <div id="bot-avatar" class="avatar mood-idle" title="Tap to replay voice">
       <svg class="bot-svg" viewBox="0 0 64 64" width="46" height="46">
         <g class="bot-head">
           <path class="bot-crown" d="M22 15 L25 6 L32 10 L39 6 L42 15 Z" fill="currentColor"/>
@@ -47,6 +46,7 @@
         <span id="move-badge" class="badge">Ready</span>
         <div class="bubble-btns">
           <button id="btn-retry" class="mini-btn hidden">Retry</button>
+          <button id="btn-bookmark" class="mini-btn" title="Bookmark position">☆</button>
           <button id="btn-auto" class="mini-btn on">Auto</button>
           <button id="btn-explain-now" class="mini-btn">Ask</button>
           <button id="btn-speak-now" class="mini-btn">🔊</button>
@@ -75,7 +75,6 @@
     <button id="btn-flip" class="ctrl-btn">Flip</button>
   </nav>
 
-
   <!-- Import Modal -->
   <div id="import-modal" class="modal hidden">
     <div class="modal-card">
@@ -93,12 +92,13 @@
     </div>
   </div>
 
-  <!-- Menu Drawer: Memory / General Bot / API Key -->
+  <!-- Menu Drawer: Memory / Saved / Bot Chat / API Key -->
   <div id="coach-drawer" class="drawer hidden">
     <div class="drawer-head">
       <div class="tabs">
         <button id="tab-memory" class="tab active">Memory</button>
-        <button id="tab-general" class="tab">Bot Chat</button>
+        <button id="tab-saved" class="tab">★ Saved</button>
+        <button id="tab-general" class="tab">Chat</button>
       </div>
       <div class="top-actions">
         <button id="btn-voice" class="btn">Voice: ON</button>
@@ -107,7 +107,7 @@
       </div>
     </div>
 
-  <div id="coach-settings" class="settings-box hidden">
+    <div id="coach-settings" class="settings-box hidden">
       <select id="ai-provider">
         <option value="gemini">Gemini 3.5 Flash-Lite (Google AI Studio)</option>
         <option value="groq">Llama 3.3 70B (Groq)</option>
@@ -137,9 +137,8 @@
       </div>
     </div>
 
-
-
     <div id="memory-panel" class="memory-panel"></div>
+    <div id="saved-panel" class="memory-panel hidden"></div>
 
     <div id="chat-area" class="chat-area hidden">
       <div id="coach-messages" class="chat-log"></div>
@@ -149,7 +148,8 @@
       </div>
     </div>
   </div>
-    <script>
+
+  <script>
     window.onerror = function (m, s, l) {
       document.getElementById('move-badge').textContent = 'ERR';
       document.getElementById('subtitle-text').textContent =
@@ -162,6 +162,7 @@
   <script src="./board.js"></script>
   <script src="./engine.js"></script>
   <script src="./voice.js"></script>
+  <script src="./library.js"></script>
   <script src="./coach.js"></script>
   <script src="./play.js"></script>
   <script src="./puzzles.js"></script>
