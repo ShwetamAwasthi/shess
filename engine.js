@@ -65,6 +65,24 @@
     return out.join(' ');
   }
 
+  function extractValidPvUci(fen, pvStr, bestMove) {
+    const tmp = new Chess(fen);
+    const raw = (pvStr || '').trim().split(/\s+/).filter(Boolean);
+    if (!raw.length && bestMove) raw.push(bestMove);
+    const valid = [];
+    for (let i = 0; i < Math.min(raw.length, 3); i++) {
+      const u = raw[i];
+      if (!u || u.length < 4) break;
+      const obj = { from: u.slice(0, 2), to: u.slice(2, 4) };
+      if (u[4]) obj.promotion = u[4];
+      const mv = tmp.move(obj);
+      if (!mv) break;
+      valid.push(mv.from + mv.to + (mv.promotion || ''));
+    }
+    if (valid.length === 2) valid.pop();
+    return valid;
+  }
+
   async function initEngine() {
     if (sfWorker) return sfWorker;
     const code = await fetch(SF_URL).then((r) => r.text());
@@ -149,6 +167,7 @@
 
       const bestSan = uciToSanLine(st.fens[i - 1], before.bestMove, 1) || m.san;
       const bestLine = uciToSanLine(st.fens[i - 1], before.pv, 5);
+      const bestPvUci = extractValidPvUci(st.fens[i - 1], before.pv, before.bestMove);
       const refutation = uciToSanLine(st.fens[i], after.pv, 5);
       const evBefore = fmtEval(before.cp, before.mate);
       const evAfter = fmtEval(after.cp, after.mate);
@@ -167,7 +186,8 @@
 
       subs[i] = {
         ply: i, moveNum: Math.ceil(i / 2), color: m.color, piece: m.piece,
-        playedSan: m.san, bestSan, label, cls, acc: moveAccuracy(drop),
+        playedSan: m.san, playedUci, bestSan, bestUci: before.bestMove || '', bestPvUci,
+        label, cls, acc: moveAccuracy(drop),
         evalBefore: evBefore, evalAfter: evAfter,
         winWhite: wAfter, drop: Math.round(drop),
         fenBefore: st.fens[i - 1], fenAfter: st.fens[i],
