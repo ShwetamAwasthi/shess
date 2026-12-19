@@ -4,6 +4,8 @@
   const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
   const PIECE_URL = 'https://lichess1.org/assets/piece/cburnett/';
 
+  let skipNextAnim = false;
+
   function parseFenBoard(fen) {
     const map = {};
     const rows = fen.split(' ')[0].split('/');
@@ -28,6 +30,27 @@
     return [col * 100 + 50, row * 100 + 50];
   }
 
+  function animatePieceGlide(boardEl, move) {
+    if (!boardEl || !move || !move.from || !move.to) return;
+    const fEl = boardEl.querySelector(`[data-sq="${move.from}"]`);
+    const tEl = boardEl.querySelector(`[data-sq="${move.to}"]`);
+    const img = tEl && tEl.querySelector('img');
+    if (!fEl || !tEl || !img) return;
+    const fr = fEl.getBoundingClientRect();
+    const tr = tEl.getBoundingClientRect();
+    const dx = fr.left - tr.left;
+    const dy = fr.top - tr.top;
+    if (!dx && !dy) return;
+    tEl.classList.add('moving');
+    img.style.transition = 'none';
+    img.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+    void img.offsetWidth;
+    img.style.transition = 'transform 190ms cubic-bezier(0.22, 1, 0.36, 1)';
+    img.style.transform = 'translate3d(0, 0, 0)';
+    setTimeout(() => tEl.classList.remove('moving'), 210);
+  }
+  window.App.animatePieceGlide = animatePieceGlide;
+
   window.App.drawArrows = function (arrows) {
     const svg = $('arrow-layer');
     if (!svg) return;
@@ -43,7 +66,7 @@
     svg.innerHTML = defs + '</defs>' + lines;
   };
 
-  window.App.drawBoard = function (fen, move, arrows) {
+  window.App.drawBoard = function (fen, move, arrows, noAnim) {
     const pieces = parseFenBoard(fen);
     const flip = st.orientation === 'black';
     let html = '';
@@ -63,8 +86,11 @@
       }
     }
     html += '<svg id="arrow-layer" viewBox="0 0 800 800"></svg>';
-    $('board').innerHTML = html;
+    const boardEl = $('board');
+    boardEl.innerHTML = html;
     if (arrows) window.App.drawArrows(arrows);
+    if (move && !noAnim && !skipNextAnim) animatePieceGlide(boardEl, move);
+    skipNextAnim = false;
   };
 
   function setPlayerRow(el, name, acc) {
@@ -100,6 +126,8 @@
         : `${st.headers.White} vs ${st.headers.Black} (${st.headers.Result})`;
       $('eval-fill').style.width = '50%';
     }
+    void badge.offsetWidth;
+    badge.classList.add('pop');
 
     document.querySelectorAll('.move-pill').forEach((el, idx) => {
       const active = idx + 1 === st.ply;
@@ -133,7 +161,9 @@
   function goToPly(n) {
     const prev = st.ply;
     if (window.App.exitPlayMode) window.App.exitPlayMode(true);
-    st.ply = Math.max(0, Math.min(st.moves.length, n));
+    const next = Math.max(0, Math.min(st.moves.length, n));
+    skipNextAnim = next !== prev + 1;
+    st.ply = next;
     if (st.ply === prev + 1 && window.App.playMoveSound) {
       window.App.playMoveSound(st.moves[st.ply - 1]);
     }
@@ -176,14 +206,13 @@
   bind('btn-next-mistake', jumpToNextMistake);
   bind('btn-flip', () => {
     if (window.App.exitPlayMode) window.App.exitPlayMode(true);
+    skipNextAnim = true;
     st.orientation = st.orientation === 'white' ? 'black' : 'white';
     window.App.renderPosition();
   });
 
-  const modal = $('import-modal');
-  $('chesscom-user').value = localStorage.getItem('cc_user') || '';
-  $('btn-import').onclick = () => modal.classList.remove('hidden');
-  $('btn-close-modal').onclick = () => modal.classList.add('hidden');
+  const modal = $('import-modal');$('chesscom-user').value = localStorage.getItem('cc_user') || '';
+  $('btn-import').onclick = () => modal.classList.remove('hidden');$('btn-close-modal').onclick = () => modal.classList.add('hidden');
 
   function activatePgn(pgn, user) {
     if (!window.App.loadPgnIntoState(pgn, user)) return alert('Invalid PGN');
@@ -195,8 +224,7 @@
     modal.classList.add('hidden');
   }
 
-  $('btn-load-pgn').onclick = () => activatePgn($('pgn-input').value.trim(), '');
-  $('btn-fetch-user').onclick = async () => {
+  $('btn-load-pgn').onclick = () => activatePgn($('pgn-input').value.trim(), '');$('btn-fetch-user').onclick = async () => {
     const user = $('chesscom-user').value.trim().toLowerCase();
     if (!user) return;
     localStorage.setItem('cc_user', user);

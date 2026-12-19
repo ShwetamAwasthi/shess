@@ -13,18 +13,12 @@
   ];
 
   const RIVALS = [
-    { name: 'BlunderKing99', pts: 35 },
-    { name: 'PawnPusher', pts: 75 },
-    { name: 'TacticalRohan', pts: 145 },
-    { name: 'ForkMaster_IN', pts: 230 },
-    { name: 'KnightWalker', pts: 360 },
-    { name: 'CheckmateAarav', pts: 495 },
-    { name: 'SicilianSniper', pts: 690 },
-    { name: 'EndgameViper', pts: 920 },
-    { name: 'BlitzPundit', pts: 1280 },
-    { name: 'GrandShwetamBot', pts: 1680 },
-    { name: 'StockfishLite', pts: 2250 },
-    { name: 'MagnusClone', pts: 2850 }
+    { name: 'BlunderKing99', pts: 35 }, { name: 'PawnPusher', pts: 75 },
+    { name: 'TacticalRohan', pts: 145 }, { name: 'ForkMaster_IN', pts: 230 },
+    { name: 'KnightWalker', pts: 360 }, { name: 'CheckmateAarav', pts: 495 },
+    { name: 'SicilianSniper', pts: 690 }, { name: 'EndgameViper', pts: 920 },
+    { name: 'BlitzPundit', pts: 1280 }, { name: 'GrandShwetamBot', pts: 1680 },
+    { name: 'StockfishLite', pts: 2250 }, { name: 'MagnusClone', pts: 2850 }
   ];
 
   const FALLBACK_PUZZLES = [
@@ -79,6 +73,7 @@
   let active = false;
   let loading = false;
   let hadMistake = false;
+  let timedOut = false;
   let hiddenEls = [];
 
   function loadStats() {
@@ -90,22 +85,16 @@
         streak: Number(s.streak) || 0,
         bestStreak: Number(s.bestStreak) || 0
       };
-    } catch {
-      return { points: 0, solved: 0, streak: 0, bestStreak: 0 };
-    }
+    } catch { return { points: 0, solved: 0, streak: 0, bestStreak: 0 }; }
   }
 
-  function saveStats() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(stats));
-  }
+  function saveStats() { localStorage.setItem(STORAGE_KEY, JSON.stringify(stats)); }
 
   function loadLiveBank() {
     try {
       const arr = JSON.parse(localStorage.getItem(LIVE_BANK_KEY) || '[]');
       return Array.isArray(arr) ? arr : [];
-    } catch {
-      return [];
-    }
+    } catch { return []; }
   }
 
   function addToLiveBank(p) {
@@ -117,16 +106,11 @@
 
   function getLeague(pts) {
     let idx = 0;
-    for (let i = 0; i < LEAGUES.length; i++) {
-      if (pts >= LEAGUES[i].min) idx = i;
-    }
+    for (let i = 0; i < LEAGUES.length; i++) if (pts >= LEAGUES[i].min) idx = i;
     return { idx, cur: LEAGUES[idx], next: LEAGUES[idx + 1] || null };
   }
 
-  function stopTimer() {
-    clearInterval(timer);
-    timer = null;
-  }
+  function stopTimer() { clearInterval(timer); timer = null; }
 
   function enrichPuzzle(raw) {
     const lgIdx = getLeague(stats.points).idx;
@@ -144,18 +128,8 @@
     if (!data || !data.fen || !data.pgn) return null;
     try {
       const tmp = new Chess(data.fen);
-      let body = data.pgn
-        .replace(/\[[^\]]*\]/g, ' ')
-        .replace(/\{[^}]*\}/g, ' ')
-        .replace(/\([^)]*\)/g, ' ');
-      const tokens = body
-        .replace(/\d+\.+/g, ' ')
-        .replace(/1-0|0-1|1\/2-1\/2|\*/g, ' ')
-        .replace(/[!?]+/g, '')
-        .trim()
-        .split(/\s+/)
-        .filter(Boolean);
-
+      let body = data.pgn.replace(/\[[^\]]*\]/g, ' ').replace(/\{[^}]*\}/g, ' ').replace(/\([^)]*\)/g, ' ');
+      const tokens = body.replace(/\d+\.+/g, ' ').replace(/1-0|0-1|1\/2-1\/2|\*/g, ' ').replace(/[!?]+/g, '').trim().split(/\s+/).filter(Boolean);
       const uci = [];
       for (const tok of tokens) {
         const m = tmp.move(tok, { sloppy: true });
@@ -163,15 +137,8 @@
         uci.push(m.from + m.to + (m.promotion || ''));
       }
       if (!uci.length) return null;
-      return {
-        title: (data.title || 'Live Random Tactic').slice(0, 38),
-        fen: data.fen,
-        moves: uci,
-        live: true
-      };
-    } catch {
-      return null;
-    }
+      return { title: (data.title || 'Live Random Tactic').slice(0, 38), fen: data.fen, moves: uci, live: true };
+    } catch { return null; }
   }
 
   async function fetchOneChessCom() {
@@ -182,9 +149,7 @@
       const parsed = parseChessComPuzzle(await res.json());
       if (parsed) addToLiveBank(parsed);
       return parsed;
-    } catch {
-      return null;
-    }
+    } catch { return null; }
   }
 
   function schedulePrefetch() {
@@ -193,80 +158,56 @@
     const wait = Math.max(2000, 16500 - (Date.now() - lastLiveFetchAt));
     prefetchTimer = setTimeout(async () => {
       const p = await fetchOneChessCom();
-      if (p && !seenRandom.has(p.fen) && !liveQueue.some((q) => q.fen === p.fen)) {
-        liveQueue.push(p);
-      }
+      if (p && !seenRandom.has(p.fen) && !liveQueue.some((q) => q.fen === p.fen)) liveQueue.push(p);
     }, wait);
   }
 
   async function fetchLivePuzzle() {
     while (liveQueue.length) {
       const q = liveQueue.shift();
-      if (!seenRandom.has(q.fen)) {
-        schedulePrefetch();
-        return enrichPuzzle(q);
-      }
+      if (!seenRandom.has(q.fen)) { schedulePrefetch(); return enrichPuzzle(q); }
     }
-
     if (Date.now() - lastLiveFetchAt >= 16000) {
       const live = await fetchOneChessCom();
-      if (live && !seenRandom.has(live.fen)) {
-        schedulePrefetch();
-        return enrichPuzzle(live);
-      }
+      if (live && !seenRandom.has(live.fen)) { schedulePrefetch(); return enrichPuzzle(live); }
     }
-
     schedulePrefetch();
-
     const lgIdx = getLeague(stats.points).idx;
     const allPool = [...liveBank, ...FALLBACK_PUZZLES];
     let candidates = allPool.filter((p) => !seenRandom.has(p.fen));
-
     if (!candidates.length) {
       const curFen = cur && !cur.isDrill ? cur.fen : null;
       seenRandom.clear();
       if (curFen) seenRandom.add(curFen);
       candidates = allPool.filter((p) => !seenRandom.has(p.fen));
     }
-
     const tierPool = lgIdx >= 2 ? candidates.filter((p) => p.moves.length >= 3) : candidates;
     const finalPool = tierPool.length ? tierPool : candidates;
     const pick = finalPool[Math.floor(Math.random() * finalPool.length)] || FALLBACK_PUZZLES[0];
     return enrichPuzzle(pick);
   }
+  function flashBoard(cls) {
+    const b = document.getElementById('pz-board');
+    if (!b) return;
+    b.classList.remove('pz-shake', 'pz-solved');
+    void b.offsetWidth;
+    b.classList.add(cls);
+  }
 
   function loadPersonalDrill(excludeId) {
     if (!window.App?.Memory) return false;
     const d = window.App.Memory.getNextDrill(habitFilter, excludeId);
-    if (!d) {
-      cur = null;
-      active = false;
-      stopTimer();
-      render();
-      return false;
-    }
-    const raw = {
-      isDrill: true,
-      drillId: d.id,
-      title: `vs ${d.vs} • Move ${d.moveNum}`,
-      fen: d.fen,
-      moves: d.moves,
-      playedSan: d.playedSan,
-      bestSan: d.bestSan,
-      habit: d.habit,
-      cls: d.cls,
-      level: d.level || 0,
-      isEarly: d.isEarly
-    };
-    startPuzzle(enrichPuzzle(raw));
+    if (!d) { cur = null; active = false; stopTimer(); render(); return false; }
+    startPuzzle(enrichPuzzle({
+      isDrill: true, drillId: d.id, title: `vs ${d.vs} • Move ${d.moveNum}`,
+      fen: d.fen, moves: d.moves, playedSan: d.playedSan, bestSan: d.bestSan,
+      habit: d.habit, cls: d.cls, level: d.level || 0, isEarly: d.isEarly
+    }));
     return true;
   }
 
   async function pickNextPuzzle() {
-    if (subTab === 'drills') {
-      loadPersonalDrill(cur?.drillId);
-      return;
-    }
+    if (subTab === 'drills') { loadPersonalDrill(cur?.drillId); return; }
     if (loading) return;
     stopTimer();
     active = false;
@@ -288,6 +229,7 @@
     lastMove = null;
     timeLeft = p.time;
     hadMistake = false;
+    timedOut = false;
     active = true;
     render();
     timer = setInterval(() => {
@@ -295,16 +237,13 @@
       timeLeft = Math.max(0, +(timeLeft - 0.1).toFixed(1));
       updateTimerUI();
       if (timeLeft <= 0) {
-        active = false;
+        timedOut = true;
         hadMistake = true;
         stopTimer();
         stats.streak = 0;
         saveStats();
-        if (cur.isDrill && window.App?.Memory) {
-          window.App.Memory.recordDrillResult(cur.drillId, false);
-        }
-        const hintMv = cur.bestSan || cur.moves[step].slice(0, 4).toUpperCase();
-        setStatus('⏰ Time up! Best move: ' + hintMv + '. Tap Retry or Next.', 'err');
+        updateTimerUI();
+        setStatus('⏰ Time up! You can still solve it for practice (0 pts).', 'err');
       }
     }, 100);
   }
@@ -312,11 +251,13 @@
   function updateTimerUI() {
     const fill = document.getElementById('pz-timer-fill');
     const txt = document.getElementById('pz-timer-txt');
+    const wrap = document.querySelector('.pz-timer-wrap');
     if (!fill || !txt || !cur) return;
     const pct = Math.max(0, (timeLeft / cur.time) * 100);
     fill.style.width = pct + '%';
     fill.style.background = pct > 40 ? '#22c55e' : pct > 20 ? '#f59e0b' : '#ef4444';
-    txt.textContent = Math.ceil(timeLeft) + 's';
+    txt.textContent = timedOut ? '0s' : Math.ceil(timeLeft) + 's';
+    if (wrap) wrap.classList.toggle('low', active && !timedOut && timeLeft > 0 && timeLeft <= 7);
   }
 
   function setStatus(msg, cls) {
@@ -324,13 +265,20 @@
     if (!el) return;
     el.textContent = msg;
     el.className = 'pz-status' + (cls ? ' ' + cls : '');
+    void el.offsetWidth;
+    el.classList.add('pop');
   }
 
-  function speakWin(earned, promoted, leagueName, isDrill, mastered) {
+  function speakWin(earned, promoted, leagueName, isDrill, mastered, wasTimeout) {
     if (!window.App?.Voice || localStorage.getItem('shess_voice') === 'off') return;
     const p = window.App.Voice.getPersona ? window.App.Voice.getPersona() : 'desi';
     let line = '';
-    if (promoted) {
+    if (wasTimeout) {
+      line = p === 'desi' ? 'Sahi move dhoondha bhai! Time khatam tha toh zero points, next mein speed dikha!'
+        : p === 'brutal' ? 'Correct, but too slow. Zero points—be faster next puzzle.'
+        : p === 'hype' ? 'YOU FOUND IT! Zero points on the clock, now speed up for the next one!'
+        : 'Nice find! Zero points since time expired—you got the next one!';
+    } else if (promoted) {
       line = p === 'desi' ? `Kya baat hai bhai! ${leagueName} league mein promote ho gaye!`
         : p === 'brutal' ? `Finally promoted to ${leagueName}. Do not slip back down.`
         : p === 'hype' ? `UNBELIEVABLE! Promoted to the ${leagueName} League!`
@@ -359,7 +307,6 @@
       const attempt = selected + sq;
       const expected = cur.moves[step];
       const isExpected = attempt === expected.slice(0, 4);
-
       const probe = new Chess(chess.fen());
       const testMv = probe.move({ from: selected, to: sq, promotion: isExpected ? (expected[4] || 'q') : 'q' });
       const isAltMate = !!(testMv && probe.in_checkmate());
@@ -376,8 +323,8 @@
         if (isAltMate || step >= cur.moves.length) {
           finishSolved();
         } else {
-          renderBoard();
-          setStatus('Nice! Opponent replies...', 'ok');
+          renderBoard(lastMove);
+          setStatus(timedOut ? 'Good move! Opponent replies (0 pts practice)...' : 'Nice! Opponent replies...', 'ok');
           setTimeout(() => {
             if (!active) return;
             const opp = cur.moves[step];
@@ -385,21 +332,22 @@
             if (window.App?.playMoveSound) window.App.playMoveSound(omv);
             lastMove = { from: opp.slice(0, 2), to: opp.slice(2, 4) };
             step++;
-            renderBoard();
+            renderBoard(lastMove);
             if (step >= cur.moves.length) finishSolved();
-            else setStatus('Your turn — keep going!', '');
+            else setStatus(timedOut ? 'Your turn — finish for practice (0 pts)!' : 'Your turn — keep going!', '');
           }, 350);
         }
       } else {
         hadMistake = true;
         stats.streak = 0;
-        timeLeft = Math.max(0, +(timeLeft - 5).toFixed(1));
+        if (!timedOut) timeLeft = Math.max(0, +(timeLeft - 5).toFixed(1));
         saveStats();
         selected = null;
         legalTargets = [];
         renderBoard();
         updateTimerUI();
-        setStatus('❌ Wrong move! -5s penalty. Try again.', 'err');
+        flashBoard('pz-shake');
+        setStatus(timedOut ? '❌ Wrong move! Keep trying (0 pts practice).' : '❌ Wrong move! -5s penalty. Try again.', 'err');
       }
       return;
     }
@@ -418,35 +366,43 @@
     active = false;
     stopTimer();
     const prevLeague = getLeague(stats.points).idx;
-    const speedBonus = Math.round((timeLeft / cur.time) * 25);
-    const streakBonus = Math.min(25, stats.streak * 5);
-
     let updatedDrill = null;
     let masteredNow = false;
+
     if (cur.isDrill && window.App?.Memory) {
       const prevLevel = cur.level || 0;
-      updatedDrill = window.App.Memory.recordDrillResult(cur.drillId, !hadMistake);
+      updatedDrill = window.App.Memory.recordDrillResult(cur.drillId, !hadMistake && !timedOut);
       if (updatedDrill) {
         cur.level = updatedDrill.level;
         masteredNow = updatedDrill.level >= 3 && prevLevel < 3;
       }
     }
 
-    const masteryBonus = masteredNow ? 15 : 0;
-    const earned = cur.base + speedBonus + streakBonus + masteryBonus;
+    let earned = 0;
+    let promoted = false;
+    let newLeague = getLeague(stats.points);
 
-    stats.points += earned;
-    stats.solved += 1;
-    stats.streak += 1;
-    stats.bestStreak = Math.max(stats.bestStreak, stats.streak);
-    saveStats();
+    if (!timedOut) {
+      const speedBonus = Math.round((timeLeft / cur.time) * 25);
+      const streakBonus = Math.min(25, stats.streak * 5);
+      const masteryBonus = masteredNow ? 15 : 0;
+      earned = cur.base + speedBonus + streakBonus + masteryBonus;
+      stats.points += earned;
+      stats.solved += 1;
+      stats.streak += 1;
+      stats.bestStreak = Math.max(stats.bestStreak, stats.streak);
+      saveStats();
+      newLeague = getLeague(stats.points);
+      promoted = newLeague.idx > prevLeague;
+    }
 
-    const newLeague = getLeague(stats.points);
-    const promoted = newLeague.idx > prevLeague;
-    render();
+    render(lastMove);
+    flashBoard('pz-solved');
 
     let msg = '';
-    if (promoted) {
+    if (timedOut) {
+      msg = '✅ Solved for practice! (+0 pts — time ran out)';
+    } else if (promoted) {
       msg = `🎉 LEAGUE UP! Promoted to ${newLeague.cur.icon} ${newLeague.cur.name}! (+${earned} pts)`;
     } else if (cur.isDrill) {
       if (masteredNow) msg = `🏆 Blunder Mastered (3/3)! +${earned} pts`;
@@ -456,13 +412,13 @@
         msg = `✅ Clean fix! Mastery ${cur.level}/3 • Next review in ${nextTxt} (+${earned} pts)`;
       }
     } else {
-      msg = `✅ Solved! +${earned} pts (${cur.base} base + ${speedBonus} speed + ${streakBonus} streak)`;
+      msg = `✅ Solved! +${earned} pts`;
     }
     setStatus(msg, 'ok');
-    speakWin(earned, promoted, newLeague.cur.name, cur.isDrill, masteredNow);
+    speakWin(earned, promoted, newLeague.cur.name, cur.isDrill, masteredNow, timedOut);
   }
 
-  function renderBoard() {
+  function renderBoard(animMove) {
     const boardEl = document.getElementById('pz-board');
     if (!boardEl || !chess) return;
     const flip = cur.fen.split(' ')[1] === 'b';
@@ -476,11 +432,24 @@
         const div = document.createElement('div');
         const light = (ri + fi) % 2 === 0;
         div.className = 'pz-sq ' + (light ? 'light' : 'dark');
+        div.dataset.sq = sq;
         if (selected === sq) div.classList.add('sel');
         if (lastMove && (lastMove.from === sq || lastMove.to === sq)) div.classList.add('last');
-        if (legalTargets.includes(sq)) {
-          div.classList.add(chess.get(sq) ? 'cap' : 'dot');
+        if (legalTargets.includes(sq)) div.classList.add(chess.get(sq) ? 'cap' : 'dot');
+
+        if (fi === 0) {
+          const rk = document.createElement('span');
+          rk.className = 'coord rank';
+          rk.textContent = r;
+          div.appendChild(rk);
         }
+        if (ri === 7) {
+          const fl = document.createElement('span');
+          fl.className = 'coord file';
+          fl.textContent = f;
+          div.appendChild(fl);
+        }
+
         const p = chess.get(sq);
         if (p) {
           const code = p.color + p.type.toUpperCase();
@@ -494,24 +463,23 @@
         boardEl.appendChild(div);
       });
     });
+
+    if (animMove && window.App?.animatePieceGlide) {
+      window.App.animatePieceGlide(boardEl, animMove);
+    }
   }
 
   function renderMasteryDots(level) {
     let html = '<span class="pz-mastery" title="Mastery level (3 clean solves = Mastered)">';
-    for (let i = 0; i < 3; i++) {
-      html += `<span class="pz-dot ${i < level ? 'on' : ''}"></span>`;
-    }
+    for (let i = 0; i < 3; i++) html += `<span class="pz-dot ${i < level ? 'on' : ''}"></span>`;
     return html + '</span>';
   }
 
   function renderLeaderboard(box) {
     const lg = getLeague(stats.points);
-    const pct = lg.next
-      ? Math.min(100, Math.round(((stats.points - lg.cur.min) / (lg.next.min - lg.cur.min)) * 100))
-      : 100;
+    const pct = lg.next ? Math.min(100, Math.round(((stats.points - lg.cur.min) / (lg.next.min - lg.cur.min)) * 100)) : 100;
     const myName = localStorage.getItem('cc_user') || localStorage.getItem('shess_chess_user') || 'You';
-    const list = [...RIVALS, { name: myName + ' (You)', pts: stats.points, me: true }]
-      .sort((a, b) => b.pts - a.pts);
+    const list = [...RIVALS, { name: myName + ' (You)', pts: stats.points, me: true }].sort((a, b) => b.pts - a.pts);
 
     box.innerHTML = `
       <div class="pz-league-card">
@@ -527,14 +495,12 @@
         ${list.map((r, i) => {
           const rl = getLeague(r.pts).cur;
           return `<div class="pz-lb-row ${r.me ? 'me' : ''}">
-            <span class="pz-rank">#${i + 1}</span>
-            <span class="pz-name">${r.name}</span>
+            <span class="pz-rank">#${i + 1}</span><span class="pz-name">${r.name}</span>
             <span class="pz-tag" style="color:${rl.color}">${rl.icon} ${rl.name}</span>
             <span class="pz-score">${r.pts}</span>
           </div>`;
         }).join('')}
-      </div>
-    `;
+      </div>`;
   }
 
   function renderDrillsHeader() {
@@ -542,26 +508,18 @@
     const ds = window.App.Memory.getDrillStats();
     const topW = window.App.Memory.getTopWeakness();
     const drills = window.App.Memory.getDrills();
-    const habits = [...new Set(drills.map((d) => d.habit))];
     if (!drills.length) return '';
-
-    const chips = ['all', ...habits].map((h) => {
-      const label = h === 'all' ? `All (${drills.length})` : h;
-      return `<button class="pz-chip ${habitFilter === h ? 'on' : ''}" data-habit="${h}">${label}</button>`;
-    }).join('');
-
+    const habits = [...new Set(drills.map((d) => d.habit))];
+    const chips = ['all', ...habits].map((h) => `<button class="pz-chip ${habitFilter === h ? 'on' : ''}" data-habit="${h}">${h === 'all' ? `All (${drills.length})` : h}</button>`).join('');
     return `
       <div class="pz-weak-banner">
-        <div>
-          <div class="pz-weak-title">${topW ? `🎯 Top Weakness: ${topW.habit}` : '🎯 Personal Blunder Bank'}</div>
-          <div class="pz-sub">${ds.due} due now • ${ds.mastered}/${ds.total} mastered</div>
-        </div>
+        <div class="pz-weak-title">${topW ? `🎯 Top Weakness: ${topW.habit}` : '🎯 Personal Blunder Bank'}</div>
+        <div class="pz-sub">${ds.due} due now • ${ds.mastered}/${ds.total} mastered</div>
       </div>
-      <div class="pz-chips">${chips}</div>
-    `;
+      <div class="pz-chips">${chips}</div>`;
   }
 
-  function render() {
+  function render(animMove) {
     const root = document.getElementById('puzzle-view');
     if (!root) return;
     const lg = getLeague(stats.points);
@@ -573,40 +531,18 @@
         <button id="pz-sub-play" class="btn ${subTab === 'play' ? 'ai-btn' : ''}">🌐 Random</button>
         <button id="pz-sub-lb" class="btn ${subTab === 'lb' ? 'ai-btn' : ''}">${lg.cur.icon} ${stats.points}</button>
       </div>
-      <div id="pz-body"></div>
-    `;
+      <div id="pz-body"></div>`;
 
-    document.getElementById('pz-sub-drills').onclick = () => {
-      subTab = 'drills';
-      if (!cur || !cur.isDrill) loadPersonalDrill();
-      else render();
-    };
-    document.getElementById('pz-sub-play').onclick = () => {
-      subTab = 'play';
-      if (!cur || cur.isDrill) { cur = null; render(); }
-      else render();
-    };
-    document.getElementById('pz-sub-lb').onclick = () => {
-      stopTimer();
-      subTab = 'lb';
-      render();
-    };
+    document.getElementById('pz-sub-drills').onclick = () => { subTab = 'drills'; if (!cur || !cur.isDrill) loadPersonalDrill(); else render(); };
+    document.getElementById('pz-sub-play').onclick = () => { subTab = 'play'; if (!cur || cur.isDrill) { cur = null; render(); } else render(); };
+    document.getElementById('pz-sub-lb').onclick = () => { stopTimer(); subTab = 'lb'; render(); };
 
     const body = document.getElementById('pz-body');
-    if (subTab === 'lb') {
-      renderLeaderboard(body);
-      return;
-    }
+    if (subTab === 'lb') { renderLeaderboard(body); return; }
 
     if (subTab === 'drills' && (!cur || !cur.isDrill)) {
       if (!ds.total) {
-        body.innerHTML = `
-          <div class="pz-empty">
-            <strong>No personal drills yet</strong>
-            <p class="pz-sub">Load any Chess.com game and tap <b>Analyze</b>. Shess will turn every mistake and blunder into a spaced-repetition drill right here.</p>
-            <button id="pz-go-analysis" class="btn accent full">Go to Analysis</button>
-          </div>
-        `;
+        body.innerHTML = `<div class="pz-empty"><strong>No personal drills yet</strong><p class="pz-sub">Load any Chess.com game and tap <b>Analyze</b>. Shess will turn every mistake and blunder into a spaced-repetition drill right here.</p><button id="pz-go-analysis" class="btn accent full">Go to Analysis</button></div>`;
         document.getElementById('pz-go-analysis').onclick = () => switchMode('analysis');
         return;
       }
@@ -631,13 +567,8 @@
     body.innerHTML = `
       ${subTab === 'drills' ? renderDrillsHeader() : ''}
       <div class="pz-meta">
-        <div>
-          <strong>${cur.title}</strong>
-          <div class="pz-sub">${srcTag} • ${turnLabel} • ${stats.streak}🔥</div>
-        </div>
-        <div class="pz-right-meta">
-          ${cur.isDrill ? renderMasteryDots(cur.level || 0) : `<span class="pz-badge" style="color:${lg.cur.color}">${lg.cur.icon} ${lg.cur.name}</span>`}
-        </div>
+        <div><strong>${cur.title}</strong><div class="pz-sub">${srcTag} • ${turnLabel} • ${stats.streak}🔥</div></div>
+        <div class="pz-right-meta">${cur.isDrill ? renderMasteryDots(cur.level || 0) : `<span class="pz-badge" style="color:${lg.cur.color}">${lg.cur.icon} ${lg.cur.name}</span>`}</div>
       </div>
       <div class="pz-timer-wrap"><div class="pz-timer-bar"><div id="pz-timer-fill"></div></div><span id="pz-timer-txt">${Math.ceil(timeLeft)}s</span></div>
       <div id="pz-status" class="pz-status">${promptLine}</div>
@@ -646,17 +577,13 @@
         <button id="pz-hint" class="btn">💡 Hint</button>
         <button id="pz-retry" class="btn">↻ Retry</button>
         <button id="pz-next" class="btn accent">Next →</button>
-      </div>
-    `;
+      </div>`;
 
     body.querySelectorAll('.pz-chip').forEach((btn) => {
-      btn.onclick = () => {
-        habitFilter = btn.dataset.habit || 'all';
-        loadPersonalDrill();
-      };
+      btn.onclick = () => { habitFilter = btn.dataset.habit || 'all'; loadPersonalDrill(); };
     });
 
-    renderBoard();
+    renderBoard(animMove);
     updateTimerUI();
     document.getElementById('pz-hint').onclick = () => {
       if (window.App?.unlockVoice) window.App.unlockVoice();
@@ -668,14 +595,8 @@
       renderBoard();
       setStatus('💡 Hint: Move the piece on ' + from.toUpperCase(), '');
     };
-    document.getElementById('pz-retry').onclick = () => {
-      if (window.App?.unlockVoice) window.App.unlockVoice();
-      startPuzzle(cur);
-    };
-    document.getElementById('pz-next').onclick = () => {
-      if (window.App?.unlockVoice) window.App.unlockVoice();
-      pickNextPuzzle();
-    };
+    document.getElementById('pz-retry').onclick = () => { if (window.App?.unlockVoice) window.App.unlockVoice(); startPuzzle(cur); };
+    document.getElementById('pz-next').onclick = () => { if (window.App?.unlockVoice) window.App.unlockVoice(); pickNextPuzzle(); };
   }
 
   function switchMode(mode) {
@@ -692,10 +613,7 @@
       hiddenEls = [];
       Array.from(document.body.children).forEach((el) => {
         if (el.tagName === 'HEADER' || el.tagName === 'SCRIPT' || el.id === 'mode-tabs' || el.id === 'puzzle-view' || el.classList.contains('modal') || el.id === 'coach-drawer' || el.id === 'import-modal') return;
-        if (!el.classList.contains('hidden')) {
-          el.classList.add('hidden');
-          hiddenEls.push(el);
-        }
+        if (!el.classList.contains('hidden')) { el.classList.add('hidden'); hiddenEls.push(el); }
       });
       pv.classList.remove('hidden');
       const ds = window.App?.Memory ? window.App.Memory.getDrillStats() : { total: 0 };

@@ -301,3 +301,54 @@ input, textarea, select { width: 100%; background: var(--bg); color: var(--text)
 }
 .ls-pos-info { display: flex; flex-direction: column; min-width: 0; font-size: 12px; }
 .ls-pos-info b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* App-Wide Animations & Puzzle Coordinates */
+button, .mode-tab, .tab, .pz-chip, .move-pill {
+  transition: transform 0.12s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+.coord { pointer-events: none; }
+.pz-sq { overflow: visible; }
+.pz-sq.light .coord { color: #b88762; }
+.pz-sq.dark .coord { color: #edd6b0; }
+.sq.moving, .pz-sq.moving { z-index: 6; }
+.piece, .pz-piece-img { will-change: transform; }
+
+.eval-fill { transition: width 0.36s cubic-bezier(0.22, 1, 0.36, 1); }
+#arrow-layer line { animation: fade-in 0.2s ease; }
+
+.sq.dot::before, .sq.cap::before,
+.pz-sq.dot::after, .pz-sq.cap::after { animation: dot-pop 0.16s cubic-bezier(0.22, 1, 0.36, 1); }
+
+.badge.pop, .pz-status.pop { animation: badge-pop 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
+.drawer:not(.hidden) { animation: drawer-up 0.26s cubic-bezier(0.16, 1, 0.3, 1); }
+.modal:not(.hidden) { animation: fade-in 0.18s ease; }
+.modal:not(.hidden) .modal-card { animation: card-pop 0.22s cubic-bezier(0.16, 1, 0.3, 1); }
+.settings-box:not(.hidden) { animation: slide-down 0.2s ease; }
+
+#puzzle-view:not(.hidden), .board-wrap:not(.hidden) { animation: fade-in 0.22s ease; }
+.mem-card, .lib-card, .ls-card, .pz-league-card, .pz-lb-row, .msg {
+  animation: item-in 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tr-bar { transform-origin: bottom; animation: bar-grow 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+.pz-dot { transition: background-color 0.25s ease, transform 0.25s ease; }
+.pz-dot.on { transform: scale(1.12); }
+
+.pz-board.pz-shake { animation: pz-shake 0.36s ease; }
+.pz-board.pz-solved { animation: pz-glow 0.65s ease; }
+.pz-timer-wrap.low #pz-timer-txt { color: #ef4444; animation: timer-pulse 0.5s ease-in-out infinite alternate; }
+
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes drawer-up { from { transform: translateY(100%); opacity: 0.7; } to { transform: translateY(0); opacity: 1; } }
+@keyframes card-pop { from { transform: scale(0.92) translateY(12px); opacity: 0; } to { transform: scale(1) translateY(0); opacity: 1; } }
+@keyframes slide-down { from { transform: translateY(-8px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+@keyframes item-in { from { transform: translateY(8px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+@keyframes dot-pop { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes badge-pop { 0% { transform: scale(0.92); } 55% { transform: scale(1.06); } 100% { transform: scale(1); } }
+@keyframes bar-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes pz-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-6px); } 45% { transform: translateX(6px); } 70% { transform: translateX(-4px); } }
+@keyframes pz-glow { 0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.75); } 50% { box-shadow: 0 0 0 10px rgba(34, 197, 94, 0.25); } 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); } }
+@keyframes timer-pulse { from { transform: scale(1); } to { transform: scale(1.16); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
