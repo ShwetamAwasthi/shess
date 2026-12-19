@@ -48,11 +48,14 @@
     $('ai-key').classList.toggle('hidden',$('ai-provider').value === 'local');
   }
 
-  $('ai-provider').value = getProvider();$('ai-key').value = localStorage.getItem('shess_api_key') || '';
-  if ($('coach-persona'))$('coach-persona').value = getPersona();
-  if ($('voice-select')) $('voice-select').value = localStorage.getItem('shess_voice_v2') \vert{}\vert{} 'device';$('btn-voice').textContent = voiceOn ? '🔊' : '🔇';
+    $('ai-provider').value = getProvider();
+  $('ai-key').value = localStorage.getItem('shess_api_key') || '';
+  if ($('coach-persona')) $('coach-persona').value = getPersona();
+  if ($('voice-select')) $('voice-select').value = localStorage.getItem('shess_voice_v2') || 'device';
+  $('btn-voice').textContent = voiceOn ? '\uD83D\uDD0A' : '\uD83D\uDD07';
   syncAutoBtn();
   syncProviderUI();
+
 
   window.App.setBubble = function (text) {
     const safe = String(text || '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
