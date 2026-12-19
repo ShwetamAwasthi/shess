@@ -29,15 +29,11 @@
 
   function getPersona() { return V.getPersona ? V.getPersona() : (localStorage.getItem('shess_persona_v2') || 'desi'); }
   function getProvider() { return localStorage.getItem('shess_provider_v2') || 'local'; }
-
   function localExplain(sub, persona) {
     if (!sub) return '';
     return window.App.Explainer ? window.App.Explainer.explainMove(sub, persona) : (sub.text || '');
   }
-
-  function getCachedAi(sub, persona) {
-    return sub && sub.aiText && sub.aiPersona === persona ? sub.aiText : '';
-  }
+  function getCachedAi(sub, persona) { return sub && sub.aiText && sub.aiPersona === persona ? sub.aiText : ''; }
 
   function syncAutoBtn() {
     const btn = $('btn-auto');
@@ -49,14 +45,12 @@
   }
 
   function syncProviderUI() {
-    $('ai-key').classList.toggle('hidden', $('ai-provider').value === 'local');
+    $('ai-key').classList.toggle('hidden',$('ai-provider').value === 'local');
   }
 
-  $('ai-provider').value = getProvider();
-  $('ai-key').value = localStorage.getItem('shess_api_key') || '';
-  if ($('coach-persona')) $('coach-persona').value = getPersona();
-  if ($('voice-select')) $('voice-select').value = localStorage.getItem('shess_voice_v2') || 'device';
-  $('btn-voice').textContent = voiceOn ? 'Voice: ON' : 'Voice: OFF';
+  $('ai-provider').value = getProvider();$('ai-key').value = localStorage.getItem('shess_api_key') || '';
+  if ($('coach-persona'))$('coach-persona').value = getPersona();
+  if ($('voice-select')) $('voice-select').value = localStorage.getItem('shess_voice_v2') \vert{}\vert{} 'device';$('btn-voice').textContent = voiceOn ? '🔊' : '🔇';
   syncAutoBtn();
   syncProviderUI();
 
@@ -73,7 +67,7 @@
     av.classList.remove('mood-idle', 'mood-best', 'mood-good', 'mood-inaccuracy', 'mood-mistake', 'mood-blunder');
     void av.offsetWidth;
     av.classList.add('mood-' + mood);
-    if ($('bot-mouth')) $('bot-mouth').setAttribute('d', MOUTHS[mood]);
+    if ($('bot-mouth'))$('bot-mouth').setAttribute('d', MOUTHS[mood]);
   }
 
   async function callLLM(sysPrompt, history) {
@@ -104,18 +98,16 @@
     if (!res.ok) throw new Error(data.error?.message || 'Groq API error');
     return data.choices?.[0]?.message?.content?.trim() || 'No response.';
   }
-
   window.App.callLLM = callLLM;
 
   async function explainPly(ply, force) {
     const sub = st.subtitles[ply];
     if (!sub || sub.isBookmark) return;
     const persona = getPersona();
-    const provider = getProvider();
     const key = (localStorage.getItem('shess_api_key') || '').trim();
     const localText = localExplain(sub, persona);
 
-    if (provider === 'local' || !key) {
+    if (getProvider() === 'local' || !key) {
       window.App.setBubble(localText);
       V.speak(localText, !!force);
       return;
@@ -181,7 +173,6 @@
       debounceTimer = setTimeout(() => { if (st.ply === targetPly) explainPly(targetPly, false); }, 380);
     }
   };
-
   function jumpToHabitDrill(habit) {
     $('coach-drawer')?.classList.add('hidden');
     $('tab-mode-puzzles')?.click();
@@ -191,6 +182,7 @@
     const match = Array.from(chips).find((c) => c.dataset.habit === habit);
     if (match) match.click();
   }
+  window.App.jumpToHabitDrill = jumpToHabitDrill;
 
   function renderTrendPill(t) {
     if (!t) return '';
@@ -206,7 +198,7 @@
     const tr = window.App.Memory.getTrends ? window.App.Memory.getTrends() : null;
     const box = $('memory-panel');
     if (!mem.gameIds.length) {
-      box.innerHTML = '<div class="mem-card">No games remembered yet. Load and Analyze a game first.</div>';
+      box.innerHTML = '<div class="mem-card">No games remembered yet. Load and Analyze a game first — or open the <b>Lessons</b> tab to practice starter endgames vs Stockfish.</div>';
       return;
     }
 
@@ -214,19 +206,14 @@
     const pieces = window.App.Memory.topEntries(mem.pieces, 4);
     const accVal = tr && tr.recentAcc !== null ? tr.recentAcc.toFixed(1) + '%' : (tr && tr.avgAcc !== null ? tr.avgAcc.toFixed(1) + '%' : '—');
     const errVal = tr && tr.recentErr !== null ? tr.recentErr.toFixed(1) : (tr && tr.avgErr !== null ? tr.avgErr.toFixed(1) : '—');
-    const accBadge = tr && tr.accDelta !== null
-      ? `<span class="tr-pill ${tr.accDelta >= 0 ? 'good' : 'bad'}">${tr.accDelta >= 0 ? '+' : ''}${tr.accDelta}%</span>` : '';
-    const errBadge = tr && tr.errDelta !== null
-      ? `<span class="tr-pill ${tr.errDelta <= 0 ? 'good' : 'bad'}">${tr.errDelta > 0 ? '+' : ''}${tr.errDelta}</span>` : '';
+    const accBadge = tr && tr.accDelta !== null ? `<span class="tr-pill ${tr.accDelta >= 0 ? 'good' : 'bad'}">${tr.accDelta >= 0 ? '+' : ''}${tr.accDelta}%</span>` : '';
+    const errBadge = tr && tr.errDelta !== null ? `<span class="tr-pill ${tr.errDelta <= 0 ? 'good' : 'bad'}">${tr.errDelta > 0 ? '+' : ''}${tr.errDelta}</span>` : '';
 
     const sparkBars = tr && tr.spark.some((g) => typeof g.acc === 'number')
       ? `<div class="tr-spark">${tr.spark.map((g) => {
           const val = typeof g.acc === 'number' ? g.acc : 50;
           const col = val >= 80 ? '#22c55e' : val >= 65 ? '#38bdf8' : val >= 50 ? '#f59e0b' : '#ef4444';
-          return `<div class="tr-bar-col" title="vs ${esc(g.vs)}: ${g.acc != null ? g.acc + '%' : 'N/A'} (${g.errs} err)">
-            <div class="tr-bar" style="height:${Math.max(14, Math.round(val))}%;background:${col}"></div>
-            <span>${g.acc != null ? Math.round(g.acc) : '–'}</span>
-          </div>`;
+          return `<div class="tr-bar-col" title="vs ${esc(g.vs)}: ${g.acc != null ? g.acc + '%' : 'N/A'} (${g.errs} err)"><div class="tr-bar" style="height:${Math.max(14, Math.round(val))}%;background:${col}"></div><span>${g.acc != null ? Math.round(g.acc) : '–'}</span></div>`;
         }).join('')}</div>`
       : '';
 
@@ -234,10 +221,7 @@
 
     box.innerHTML = `
       <div class="mem-card">
-        <div class="tr-head">
-          <strong>📈 Progress Tracker (${mem.gameIds.length} games)</strong>
-          <span class="pz-sub">${tr && tr.win ? `Last ${tr.win} vs Prev ${tr.win}` : 'Analyze 2+ games for trends'}</span>
-        </div>
+        <div class="tr-head"><strong>📈 Progress Tracker (${mem.gameIds.length} games)</strong><span class="pz-sub">${tr && tr.win ? `Last ${tr.win} vs Prev ${tr.win}` : 'Analyze 2+ games for trends'}</span></div>
         <div class="tr-grid">
           <div class="tr-stat"><div class="pz-sub">Accuracy</div><div class="tr-val">${accVal} ${accBadge}</div></div>
           <div class="tr-stat"><div class="pz-sub">Errors/Game</div><div class="tr-val">${errVal} ${errBadge}</div></div>
@@ -246,24 +230,20 @@
         ${sparkBars}
         <div class="pz-sub" style="margin-top:6px;">Phase Leaks — Open: ${mem.phases.opening} • Mid: ${mem.phases.middlegame} • End: ${mem.phases.endgame}</div>
       </div>
-
       <div class="mem-card">
         <strong>Weakness Trends</strong>
-        ${habits.length ? habits.map(([k, v]) => `
-          <div class="mem-row">
-            <span class="tr-hab-name">${esc(k)} <b>(${v}x)</b> ${renderTrendPill(tr && tr.habitTrends[k])}</span>
-            ${drillHabits.has(k) ? `<button class="mini-btn tr-drill-btn" data-habit="${esc(k)}">🎯 Drill</button>` : ''}
-          </div>`).join('') : '<div class="mem-row">No major blunders logged yet!</div>'}
+        ${habits.length ? habits.map(([k, v]) => `<div class="mem-row"><span class="tr-hab-name">${esc(k)} <b>(${v}x)</b> ${renderTrendPill(tr && tr.habitTrends[k])}</span>${drillHabits.has(k) ? `<button class="mini-btn tr-drill-btn" data-habit="${esc(k)}">🎯 Drill</button>` : ''}</div>`).join('') : '<div class="mem-row">No major blunders logged yet!</div>'}
       </div>
-
+      <div class="row"><button id="btn-open-lessons" class="btn accent full">📚 Fix #1 Leak Lesson</button><button id="btn-audit-habits" class="btn ai-btn full">📈 Progress Audit</button></div>
       <div class="mem-card"><strong>Most Blundered Pieces</strong>${pieces.map(([k, v]) => `<div class="mem-row"><span>${esc(k)}</span><b>${v}x</b></div>`).join('')}</div>
-      <div class="row"><button id="btn-audit-habits" class="btn ai-btn full">📈 Progress & Audit</button><button id="btn-reset-mem" class="btn">Reset</button></div>
-      <div class="mem-card"><strong>Recent Reviewed Games</strong>${mem.games.slice(0, 8).map((g) => `<div class="mem-row"><span>vs ${esc(g.vs)} (${esc(g.result)})${g.acc != null ? ` • ${g.acc}%` : ''}</span><span>${g.blunders}?? ${g.mistakes}?</span></div>`).join('')}</div>
+      <div class="mem-card">
+        <div class="tr-head"><strong>Recent Reviewed Games</strong><button id="btn-reset-mem" class="mini-btn">Reset</button></div>
+        ${mem.games.slice(0, 8).map((g) => `<div class="mem-row"><span>vs ${esc(g.vs)} (${esc(g.result)})${g.acc != null ? ` • ${g.acc}%` : ''}</span><span>${g.blunders}?? ${g.mistakes}?</span></div>`).join('')}
+      </div>
     `;
 
-    box.querySelectorAll('.tr-drill-btn').forEach((b) => {
-      b.onclick = () => jumpToHabitDrill(b.dataset.habit);
-    });
+    box.querySelectorAll('.tr-drill-btn').forEach((b) => { b.onclick = () => jumpToHabitDrill(b.dataset.habit); });
+    $('btn-open-lessons').onclick = () => setDrawerTab('lessons');
     $('btn-reset-mem').onclick = () => { if (confirm('Clear all game memory?')) { window.App.Memory.clear(); renderMemory(); } };
     $('btn-audit-habits').onclick = () => { setDrawerTab('general'); sendGeneral('Am I improving? Show my progress trend'); };
   }
@@ -271,8 +251,7 @@
   function renderQuickPrompts() {
     const bar = $('chat-quick');
     if (!bar || !window.App.Explainer) return;
-    bar.innerHTML = window.App.Explainer.QUICK_PROMPTS
-      .map((q) => `<button class="pz-chip" data-q="${esc(q.text)}">${esc(q.label)}</button>`).join('');
+    bar.innerHTML = window.App.Explainer.QUICK_PROMPTS.map((q) => `<button class="pz-chip" data-q="${esc(q.text)}">${esc(q.label)}</button>`).join('');
     bar.querySelectorAll('button').forEach((b) => { b.onclick = () => sendGeneral(b.dataset.q); });
   }
 
@@ -287,13 +266,11 @@
       const div = document.createElement('div'); div.className = 'msg ' + m.role;
       const body = document.createElement('div'); body.textContent = m.text;
       div.appendChild(body);
-
       if (m.role === 'assistant' && !m.text.endsWith('...')) {
         const bar = document.createElement('div'); bar.className = 'msg-bar';
         const spk = document.createElement('button'); spk.className = 'msg-act'; spk.textContent = '🔊';
         spk.onclick = () => { V.unlock(); V.speak(m.text, true); };
         bar.appendChild(spk);
-
         if (window.App.Library) {
           const lid = 'chat:' + m.text.slice(0, 60);
           const prevUser = idx > 0 && generalLog[idx - 1].role === 'user' ? generalLog[idx - 1].text : 'Coach Lesson';
@@ -318,7 +295,6 @@
     V.unlock();
     const persona = getPersona();
     const hasKey = !!(localStorage.getItem('shess_api_key') || '').trim();
-
     if (getProvider() === 'local' || !hasKey) {
       const reply = window.App.Explainer ? window.App.Explainer.answerChat(text, st, persona) : 'Local coach ready.';
       generalLog.push({ role: 'user', text }, { role: 'assistant', text: reply });
@@ -326,7 +302,6 @@
       renderChat(); V.speak(reply);
       return;
     }
-
     generalLog.push({ role: 'user', text }, { role: 'assistant', text: persona === 'desi' ? 'Soch raha hoon...' : 'Thinking...' });
     renderChat();
     const p = V.PERSONAS[persona] || V.PERSONAS.desi;
@@ -346,13 +321,13 @@
 
   function setDrawerTab(t) {
     drawerTab = t;
-    $('tab-memory').classList.toggle('active', t === 'memory');
-    if ($('tab-saved')) $('tab-saved').classList.toggle('active', t === 'saved');
-    $('tab-general').classList.toggle('active', t === 'general');
+    ['memory', 'lessons', 'saved', 'general'].forEach((k) => { $('tab-' + k)?.classList.toggle('active', t === k); });
     $('memory-panel').classList.toggle('hidden', t !== 'memory');
-    if ($('saved-panel')) $('saved-panel').classList.toggle('hidden', t !== 'saved');
+    $('lessons-panel')?.classList.toggle('hidden', t !== 'lessons');
+    $('saved-panel')?.classList.toggle('hidden', t !== 'saved');
     $('chat-area').classList.toggle('hidden', t !== 'general');
     if (t === 'memory') renderMemory();
+    else if (t === 'lessons' && window.App.Lessons) window.App.Lessons.render($('lessons-panel'));
     else if (t === 'saved' && window.App.Library) window.App.Library.render($('saved-panel'));
     else renderChat();
   }
@@ -366,27 +341,26 @@
   }
 
   $('ai-provider').onchange = savePrefs;
-  $('btn-auto').onclick = () => {
-    autoMode = MODES[(MODES.indexOf(autoMode) + 1) % MODES.length];
-    localStorage.setItem('shess_auto', autoMode);
-    syncAutoBtn();
-    if (autoMode === 'off') V.stop();
-  };
+  $('btn-auto').onclick = () => { autoMode = MODES[(MODES.indexOf(autoMode) + 1) % MODES.length]; localStorage.setItem('shess_auto', autoMode); syncAutoBtn(); if (autoMode === 'off') V.stop(); };
   $('btn-explain-now').onclick = () => { V.unlock(); explainPly(st.ply, true); };
   $('btn-speak-now').onclick = $('bot-avatar').onclick = () => { V.unlock(); V.speak($('subtitle-text').textContent, true); };
   $('btn-coach').onclick = () => { $('coach-drawer').classList.remove('hidden'); setDrawerTab(drawerTab); };
   $('btn-close-coach').onclick = () => $('coach-drawer').classList.add('hidden');
   $('tab-memory').onclick = () => setDrawerTab('memory');
+  if ($('tab-lessons')) $('tab-lessons').onclick = () => setDrawerTab('lessons');
   if ($('tab-saved')) $('tab-saved').onclick = () => setDrawerTab('saved');
   $('tab-general').onclick = () => setDrawerTab('general');
   $('btn-settings').onclick = () => $('coach-settings').classList.toggle('hidden');
-  $('btn-voice').onclick = () => { voiceOn = !voiceOn; localStorage.setItem('shess_voice', voiceOn ? 'on' : 'off'); $('btn-voice').textContent = voiceOn ? 'Voice: ON' : 'Voice: OFF'; if (!voiceOn) V.stop(); };
+  $('btn-voice').onclick = () => { voiceOn = !voiceOn; localStorage.setItem('shess_voice', voiceOn ? 'on' : 'off'); $('btn-voice').textContent = voiceOn ? '🔊' : '🔇'; if (!voiceOn) V.stop(); };
   ['coach-persona', 'voice-select'].forEach((id) => {
     if ($(id)) $(id).onchange = () => {
       savePrefs();
-      if (id === 'coach-persona' && st.subtitles[st.ply] && !st.subtitles[st.ply].isBookmark) {
-        const sub = st.subtitles[st.ply];
-        window.App.setBubble(getCachedAi(sub, getPersona()) || localExplain(sub, getPersona()));
+      if (id === 'coach-persona') {
+        if (st.subtitles[st.ply] && !st.subtitles[st.ply].isBookmark) {
+          const sub = st.subtitles[st.ply];
+          window.App.setBubble(getCachedAi(sub, getPersona()) || localExplain(sub, getPersona()));
+        }
+        if (drawerTab === 'lessons' && window.App.Lessons) window.App.Lessons.render($('lessons-panel'));
       }
     };
   });

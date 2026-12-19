@@ -281,3 +281,23 @@ input, textarea, select { width: 100%; background: var(--bg); color: var(--text)
 .tr-bar-col span { font-size: 9px; color: var(--muted); }
 .tr-hab-name { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .tr-drill-btn { flex-shrink: 0; background: #312e81; border-color: #6366f1; color: #e0e7ff; }
+
+/* Phase 4: Play vs Stockfish & Micro-Lessons */
+.drawer-head { flex-wrap: wrap; }
+.mini-btn.sf-on { background: #0d9488; border-color: #14b8a6; color: #fff; }
+.sf-btn { background: #14532d; border-color: #22c55e; color: #bbf7d0; flex-shrink: 0; }
+.ls-card {
+  background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+  padding: 10px; display: flex; flex-direction: column; gap: 8px;
+}
+.ls-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ls-title { font-size: 13.5px; font-weight: 800; color: #f8fafc; }
+.ls-badges { display: flex; align-items: center; gap: 5px; }
+.ls-rules { padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; line-height: 1.4; color: #cbd5e1; }
+.ls-examples { display: flex; flex-direction: column; gap: 6px; }
+.ls-pos {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px;
+}
+.ls-pos-info { display: flex; flex-direction: column; min-width: 0; font-size: 12px; }
+.ls-pos-info b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

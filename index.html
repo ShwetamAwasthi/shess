@@ -46,6 +46,7 @@
         <span id="move-badge" class="badge">Ready</span>
         <div class="bubble-btns">
           <button id="btn-retry" class="mini-btn hidden">Retry</button>
+          <button id="btn-play-sf" class="mini-btn" title="Play this position vs Stockfish">⚔️ SF</button>
           <button id="btn-bookmark" class="mini-btn" title="Bookmark position">☆</button>
           <button id="btn-auto" class="mini-btn on">Auto</button>
           <button id="btn-explain-now" class="mini-btn">Ask</button>
@@ -92,17 +93,18 @@
     </div>
   </div>
 
-  <!-- Menu Drawer: Memory / Saved / Bot Chat / Settings -->
+  <!-- Menu Drawer: Memory / Lessons / Saved / Chat -->
   <div id="coach-drawer" class="drawer hidden">
     <div class="drawer-head">
       <div class="tabs">
         <button id="tab-memory" class="tab active">Memory</button>
+        <button id="tab-lessons" class="tab">Lessons</button>
         <button id="tab-saved" class="tab">★ Saved</button>
         <button id="tab-general" class="tab">Chat</button>
       </div>
       <div class="top-actions">
-        <button id="btn-voice" class="btn">Voice: ON</button>
-        <button id="btn-settings" class="btn">Settings</button>
+        <button id="btn-voice" class="btn" title="Toggle Voice">🔊</button>
+        <button id="btn-settings" class="btn" title="Settings">⚙️</button>
         <button id="btn-close-coach" class="btn">X</button>
       </div>
     </div>
@@ -139,6 +141,7 @@
     </div>
 
     <div id="memory-panel" class="memory-panel"></div>
+    <div id="lessons-panel" class="memory-panel hidden"></div>
     <div id="saved-panel" class="memory-panel hidden"></div>
 
     <div id="chat-area" class="chat-area hidden">
@@ -166,6 +169,7 @@
   <script src="./voice.js"></script>
   <script src="./explainer.js"></script>
   <script src="./library.js"></script>
+  <script src="./lessons.js"></script>
   <script src="./coach.js"></script>
   <script src="./play.js"></script>
   <script src="./puzzles.js"></script>

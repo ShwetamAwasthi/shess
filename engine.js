@@ -3,7 +3,7 @@
   const st = window.App.state;
   const SF_URL = 'https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js';
 
-  let sfWorker = null, running = false, abortFlag = false;
+  let sfWorker = null, running = false, sfBusy = false, abortFlag = false;
 
   function cacheKey() {
     return 'cc_eval_' + st.moves.map((m) => m.san).join('').slice(0, 120) + '_' + st.moves.length;
@@ -146,6 +146,23 @@
     });
   }
 
+  window.App.getEngineMove = async function (fen, depth, skill) {
+    if (running || sfBusy) throw new Error('Engine is busy. Try again in a second.');
+    const tmp = new Chess(fen);
+    if (tmp.game_over()) return null;
+    sfBusy = true;
+    try {
+      const worker = await initEngine();
+      const lv = typeof skill === 'number' ? skill : 5;
+      worker.postMessage('setoption name Skill Level value ' + lv);
+      const res = await localEval(worker, fen, depth || 6);
+      if (!res.bestMove || res.bestMove === '(none)') return null;
+      return res;
+    } finally {
+      sfBusy = false;
+    }
+  };
+
   function buildSubtitles(evals) {
     const subs = [];
     for (let i = 1; i <= st.moves.length; i++) {
@@ -210,7 +227,7 @@
   };
 
   $('btn-analyze').onclick = async function () {
-    if (!st.moves.length) return;
+    if (!st.moves.length || sfBusy) return;
     if (running) { abortFlag = true; return; }
     running = true; abortFlag = false;
     const btn = $('btn-analyze');
@@ -218,6 +235,7 @@
 
     try {
       const worker = await initEngine();
+      worker.postMessage('setoption name Skill Level value 20');
       const total = st.fens.length;
       const evals = new Array(total);
       for (let i = 0; i < total; i++) {
