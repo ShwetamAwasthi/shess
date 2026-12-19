@@ -97,7 +97,7 @@ window.App.Memory = (function () {
     }
     const arrow = (sub.arrows || []).find((a) => a.color === '#22c55e');
     if (arrow) {
-      const res = validateUci([arrow.from + arrow.to, arrow.from + arrow.to + 'q'].slice(0, 1));
+      const res = validateUci([arrow.from + arrow.to]);
       if (res.length) return res;
     }
     if (sub.bestSan) {
@@ -126,20 +126,11 @@ window.App.Memory = (function () {
       existing.add(id);
 
       mem.drills.unshift({
-        id,
-        fen: s.fenBefore,
-        moves,
-        playedSan: s.playedSan,
-        bestSan: s.bestSan,
-        habit: classifyHabit(s),
-        cls: s.cls,
-        moveNum: s.moveNum,
-        vs: opponent,
-        drop: s.drop || 0,
-        level: 0,
-        attempts: 0,
-        solved: 0,
-        nextDue: Date.now()
+        id, fen: s.fenBefore, moves,
+        playedSan: s.playedSan, bestSan: s.bestSan,
+        habit: classifyHabit(s), cls: s.cls,
+        moveNum: s.moveNum, vs: opponent, drop: s.drop || 0,
+        level: 0, attempts: 0, solved: 0, nextDue: Date.now()
       });
       added++;
     }
@@ -165,12 +156,9 @@ window.App.Memory = (function () {
 
     const drillsAdded = addDrillsFromGame(mem, st, myColor, opponent);
 
-    if (mem.gameIds.includes(id)) {
-      if (drillsAdded) save(mem);
-      return;
-    }
-
     let blunders = 0, mistakes = 0, worst = null;
+    const gameHabits = {};
+    const gamePhases = { opening: 0, middlegame: 0, endgame: 0 };
 
     for (let i = 1; i < st.subtitles.length; i++) {
       const s = st.subtitles[i];
@@ -183,23 +171,40 @@ window.App.Memory = (function () {
 
       const phase = getPhase(s.moveNum, s.fenBefore, s.color);
       const habit = classifyHabit(s);
-      const piece = PIECE_NAMES[s.piece] || 'Piece';
+      gamePhases[phase] = (gamePhases[phase] || 0) + 1;
+      gameHabits[habit] = (gameHabits[habit] || 0) + 1;
+    }
 
-      mem.phases[phase] = (mem.phases[phase] || 0) + 1;
-      mem.habits[habit] = (mem.habits[habit] || 0) + 1;
+    if (mem.gameIds.includes(id)) {
+      let dirty = drillsAdded > 0;
+      const old = mem.games.find((g) => g.id === id || (g.vs === opponent && g.blunders === blunders && g.mistakes === mistakes && !g.habits));
+      if (old) {
+        if (!old.id) { old.id = id; dirty = true; }
+        if (!old.habits) { old.habits = gameHabits; old.phases = gamePhases; dirty = true; }
+        if (old.acc == null && st.accuracy) { old.acc = st.accuracy[myColor]; dirty = true; }
+      }
+      if (dirty) save(mem);
+      return;
+    }
+
+    Object.entries(gamePhases).forEach(([p, c]) => { mem.phases[p] = (mem.phases[p] || 0) + c; });
+    Object.entries(gameHabits).forEach(([h, c]) => { mem.habits[h] = (mem.habits[h] || 0) + c; });
+    for (let i = 1; i < st.subtitles.length; i++) {
+      const s = st.subtitles[i];
+      if (!s || s.color !== myColor || (s.cls !== 'mistake' && s.cls !== 'blunder')) continue;
+      const piece = PIECE_NAMES[s.piece] || 'Piece';
       mem.pieces[piece] = (mem.pieces[piece] || 0) + 1;
     }
 
     mem.gameIds.push(id);
     mem.games.unshift({
-      vs: opponent,
-      result: st.headers.Result,
+      id, vs: opponent, result: st.headers.Result,
       acc: st.accuracy ? st.accuracy[myColor] : null,
-      blunders, mistakes,
+      blunders, mistakes, habits: gameHabits, phases: gamePhases,
       worst: worst ? `${worst.moveNum}. ${worst.playedSan} (best ${worst.bestSan})` : 'Clean game',
       date: new Date().toLocaleDateString()
     });
-    mem.games = mem.games.slice(0, 25);
+    mem.games = mem.games.slice(0, 30);
     save(mem);
   }
 
@@ -207,14 +212,65 @@ window.App.Memory = (function () {
     return Object.entries(obj || {}).sort((a, b) => b[1] - a[1]).slice(0, n);
   }
 
+  function getTrends() {
+    const mem = load();
+    const games = mem.games || [];
+    const total = games.length;
+    const avg = (arr) => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null;
+    const allAcc = games.map((g) => g.acc).filter((v) => typeof v === 'number');
+    const allErr = games.map((g) => (g.blunders || 0) + (g.mistakes || 0));
+
+    const out = {
+      total, win: 0,
+      avgAcc: avg(allAcc),
+      avgErr: avg(allErr),
+      recentAcc: null, prevAcc: null, accDelta: null,
+      recentErr: null, prevErr: null, errDelta: null,
+      habitTrends: {},
+      spark: games.slice(0, 10).reverse().map((g) => ({
+        vs: g.vs, acc: g.acc, errs: (g.blunders || 0) + (g.mistakes || 0), result: g.result
+      }))
+    };
+
+    if (total < 2) return out;
+
+    const win = Math.min(5, Math.floor(total / 2));
+    const recent = games.slice(0, win);
+    const prev = games.slice(win, win * 2);
+    out.win = win;
+
+    out.recentAcc = avg(recent.map((g) => g.acc).filter((v) => typeof v === 'number'));
+    out.prevAcc = avg(prev.map((g) => g.acc).filter((v) => typeof v === 'number'));
+    if (out.recentAcc !== null && out.prevAcc !== null) {
+      out.accDelta = Number((out.recentAcc - out.prevAcc).toFixed(1));
+    }
+
+    out.recentErr = avg(recent.map((g) => (g.blunders || 0) + (g.mistakes || 0)));
+    out.prevErr = avg(prev.map((g) => (g.blunders || 0) + (g.mistakes || 0)));
+    if (out.recentErr !== null && out.prevErr !== null) {
+      out.errDelta = Number((out.recentErr - out.prevErr).toFixed(1));
+    }
+
+    const rHab = recent.filter((g) => g.habits);
+    const pHab = prev.filter((g) => g.habits);
+    if (rHab.length && pHab.length) {
+      Object.keys(mem.habits || {}).forEach((h) => {
+        const rRate = rHab.reduce((s, g) => s + (g.habits[h] || 0), 0) / rHab.length;
+        const pRate = pHab.reduce((s, g) => s + (g.habits[h] || 0), 0) / pHab.length;
+        const diff = Number((rRate - pRate).toFixed(2));
+        const status = diff <= -0.25 ? 'improving' : diff >= 0.25 ? 'worse' : 'steady';
+        out.habitTrends[h] = { recent: Number(rRate.toFixed(1)), prev: Number(pRate.toFixed(1)), diff, status };
+      });
+    }
+    return out;
+  }
+
   function getTopWeakness() {
     const top = topEntries(load().habits, 1)[0];
     return top ? { habit: top[0], count: top[1] } : null;
   }
 
-  function getDrills() {
-    return load().drills || [];
-  }
+  function getDrills() { return load().drills || []; }
 
   function getDrillStats() {
     const drills = getDrills();
@@ -281,17 +337,22 @@ window.App.Memory = (function () {
     if (!mem.gameIds.length) return 'First reviewed game (no prior history yet).';
     const topH = topEntries(mem.habits, 3).map(([k, v]) => `${k} (${v}x)`).join(', ');
     const topP = topEntries(mem.phases, 2).map(([k, v]) => `${k}: ${v}`).join(', ');
-    const topPc = topEntries(mem.pieces, 2).map(([k, v]) => `${k}: ${v}`).join(', ');
     const ds = getDrillStats();
-    return `Player Memory (${mem.gameIds.length} games reviewed, ${ds.mastered}/${ds.total} personal blunder drills mastered): Top recurring mistakes: ${topH || 'none'}. Worst phases: ${topP}. Most error-prone pieces: ${topPc}.`;
+    const tr = getTrends();
+    let trendStr = '';
+    if (tr.win > 0) {
+      const parts = [];
+      if (tr.accDelta !== null) parts.push(`Accuracy ${tr.prevAcc.toFixed(1)}%->${tr.recentAcc.toFixed(1)}% (${tr.accDelta >= 0 ? '+' : ''}${tr.accDelta}%)`);
+      if (tr.errDelta !== null) parts.push(`Mistakes/game ${tr.prevErr.toFixed(1)}->${tr.recentErr.toFixed(1)}`);
+      if (parts.length) trendStr = ` Recent Trend (Last ${tr.win} vs Prev ${tr.win}): ${parts.join(', ')}.`;
+    }
+    return `Player Memory (${mem.gameIds.length} games, ${ds.mastered}/${ds.total} drills mastered): Top mistakes: ${topH || 'none'}. Worst phases: ${topP}.${trendStr}`;
   }
 
-  function clear() {
-    localStorage.removeItem(KEY);
-  }
+  function clear() { localStorage.removeItem(KEY); }
 
   return {
     load, recordGame, matchRepeat, getPromptProfile, topEntries, classifyHabit, clear,
-    getTopWeakness, getDrills, getDrillStats, getNextDrill, recordDrillResult
+    getTrends, getTopWeakness, getDrills, getDrillStats, getNextDrill, recordDrillResult
   };
 })();

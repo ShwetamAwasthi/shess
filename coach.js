@@ -23,23 +23,20 @@
     blunder: 'M27 45 A5 5 0 1 0 37 45 A5 5 0 1 0 27 45'
   };
 
-  function getPersona() {
-    return V.getPersona ? V.getPersona() : (localStorage.getItem('shess_persona_v2') || 'desi');
+  function esc(s) {
+    return String(s || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   }
 
-  function getProvider() {
-    return localStorage.getItem('shess_provider_v2') || 'local';
-  }
+  function getPersona() { return V.getPersona ? V.getPersona() : (localStorage.getItem('shess_persona_v2') || 'desi'); }
+  function getProvider() { return localStorage.getItem('shess_provider_v2') || 'local'; }
 
   function localExplain(sub, persona) {
     if (!sub) return '';
-    if (window.App.Explainer) return window.App.Explainer.explainMove(sub, persona);
-    return sub.text || '';
+    return window.App.Explainer ? window.App.Explainer.explainMove(sub, persona) : (sub.text || '');
   }
 
   function getCachedAi(sub, persona) {
-    if (!sub || !sub.aiText) return '';
-    return sub.aiPersona === persona ? sub.aiText : '';
+    return sub && sub.aiText && sub.aiPersona === persona ? sub.aiText : '';
   }
 
   function syncAutoBtn() {
@@ -52,8 +49,7 @@
   }
 
   function syncProviderUI() {
-    const isLocal = $('ai-provider').value === 'local';
-    $('ai-key').classList.toggle('hidden', isLocal);
+    $('ai-key').classList.toggle('hidden', $('ai-provider').value === 'local');
   }
 
   $('ai-provider').value = getProvider();
@@ -148,8 +144,7 @@
     try {
       const userAsk = persona === 'desi' ? 'Bhai is move ko Hinglish mein explain kar.' : 'Coach me on this move.';
       const reply = await callLLM(sys, [{ role: 'user', text: userAsk }]);
-      sub.aiText = reply;
-      sub.aiPersona = persona;
+      sub.aiText = reply; sub.aiPersona = persona;
       window.App.saveAnalysisCache();
       if (st.ply === ply) { window.App.setBubble(reply); V.speak(reply); }
     } catch {
@@ -167,11 +162,7 @@
 
     const sub = st.subtitles[st.ply];
     if (!sub) { setMood('idle'); return; }
-    if (sub.isBookmark) {
-      setMood(sub.cls || 'idle');
-      window.App.setBubble(sub.text);
-      return;
-    }
+    if (sub.isBookmark) { setMood(sub.cls || 'idle'); window.App.setBubble(sub.text); return; }
 
     const persona = getPersona();
     const cached = getCachedAi(sub, persona);
@@ -183,46 +174,106 @@
     const shouldAuto = autoMode === 'all' || (autoMode === 'mistakes' && isErr);
     if (!shouldAuto) return;
 
-    const provider = getProvider();
     const hasKey = !!(localStorage.getItem('shess_api_key') || '').trim();
-    if (cached || provider === 'local' || !hasKey) {
-      V.speak(display);
-    } else {
+    if (cached || getProvider() === 'local' || !hasKey) V.speak(display);
+    else {
       const targetPly = st.ply;
       debounceTimer = setTimeout(() => { if (st.ply === targetPly) explainPly(targetPly, false); }, 380);
     }
   };
 
+  function jumpToHabitDrill(habit) {
+    $('coach-drawer')?.classList.add('hidden');
+    $('tab-mode-puzzles')?.click();
+    const drillTab = $('pz-sub-drills');
+    if (drillTab && !drillTab.classList.contains('ai-btn')) drillTab.click();
+    const chips = document.querySelectorAll('#puzzle-view .pz-chip');
+    const match = Array.from(chips).find((c) => c.dataset.habit === habit);
+    if (match) match.click();
+  }
+
+  function renderTrendPill(t) {
+    if (!t) return '';
+    if (t.status === 'improving') return '<span class="tr-pill good">↓ Fixing</span>';
+    if (t.status === 'worse') return '<span class="tr-pill bad">↑ Rising</span>';
+    return '<span class="tr-pill flat">→ Steady</span>';
+  }
+
   function renderMemory() {
     if (!window.App.Memory) return;
     const mem = window.App.Memory.load();
     const ds = window.App.Memory.getDrillStats ? window.App.Memory.getDrillStats() : { total: 0, mastered: 0, due: 0 };
+    const tr = window.App.Memory.getTrends ? window.App.Memory.getTrends() : null;
     const box = $('memory-panel');
-    if (!mem.gameIds.length) { box.innerHTML = '<div class="mem-card">No games remembered yet. Load and Analyze a game first.</div>'; return; }
+    if (!mem.gameIds.length) {
+      box.innerHTML = '<div class="mem-card">No games remembered yet. Load and Analyze a game first.</div>';
+      return;
+    }
+
     const habits = window.App.Memory.topEntries(mem.habits, 5);
     const pieces = window.App.Memory.topEntries(mem.pieces, 4);
+    const accVal = tr && tr.recentAcc !== null ? tr.recentAcc.toFixed(1) + '%' : (tr && tr.avgAcc !== null ? tr.avgAcc.toFixed(1) + '%' : '—');
+    const errVal = tr && tr.recentErr !== null ? tr.recentErr.toFixed(1) : (tr && tr.avgErr !== null ? tr.avgErr.toFixed(1) : '—');
+    const accBadge = tr && tr.accDelta !== null
+      ? `<span class="tr-pill ${tr.accDelta >= 0 ? 'good' : 'bad'}">${tr.accDelta >= 0 ? '+' : ''}${tr.accDelta}%</span>` : '';
+    const errBadge = tr && tr.errDelta !== null
+      ? `<span class="tr-pill ${tr.errDelta <= 0 ? 'good' : 'bad'}">${tr.errDelta > 0 ? '+' : ''}${tr.errDelta}</span>` : '';
+
+    const sparkBars = tr && tr.spark.some((g) => typeof g.acc === 'number')
+      ? `<div class="tr-spark">${tr.spark.map((g) => {
+          const val = typeof g.acc === 'number' ? g.acc : 50;
+          const col = val >= 80 ? '#22c55e' : val >= 65 ? '#38bdf8' : val >= 50 ? '#f59e0b' : '#ef4444';
+          return `<div class="tr-bar-col" title="vs ${esc(g.vs)}: ${g.acc != null ? g.acc + '%' : 'N/A'} (${g.errs} err)">
+            <div class="tr-bar" style="height:${Math.max(14, Math.round(val))}%;background:${col}"></div>
+            <span>${g.acc != null ? Math.round(g.acc) : '–'}</span>
+          </div>`;
+        }).join('')}</div>`
+      : '';
+
+    const drillHabits = new Set((mem.drills || []).map((d) => d.habit));
+
     box.innerHTML = `
       <div class="mem-card">
-        <strong>Games Reviewed: ${mem.gameIds.length}</strong>
-        <div style="color:#94a3b8;font-size:12px;margin-top:4px;">Opening: ${mem.phases.opening} • Mid: ${mem.phases.middlegame} • End: ${mem.phases.endgame} mistakes</div>
-        <div style="color:#86efac;font-size:12px;margin-top:4px;">🎯 Personal Drills: ${ds.mastered}/${ds.total} mastered (${ds.due} due now)</div>
+        <div class="tr-head">
+          <strong>📈 Progress Tracker (${mem.gameIds.length} games)</strong>
+          <span class="pz-sub">${tr && tr.win ? `Last ${tr.win} vs Prev ${tr.win}` : 'Analyze 2+ games for trends'}</span>
+        </div>
+        <div class="tr-grid">
+          <div class="tr-stat"><div class="pz-sub">Accuracy</div><div class="tr-val">${accVal} ${accBadge}</div></div>
+          <div class="tr-stat"><div class="pz-sub">Errors/Game</div><div class="tr-val">${errVal} ${errBadge}</div></div>
+          <div class="tr-stat"><div class="pz-sub">Drills Fixed</div><div class="tr-val">${ds.mastered}/${ds.total}</div></div>
+        </div>
+        ${sparkBars}
+        <div class="pz-sub" style="margin-top:6px;">Phase Leaks — Open: ${mem.phases.opening} • Mid: ${mem.phases.middlegame} • End: ${mem.phases.endgame}</div>
       </div>
-      <div class="mem-card"><strong>Frequent Repeated Mistakes</strong>${habits.length ? habits.map(([k, v]) => `<div class="mem-row"><span>${k}</span><b>${v}x</b></div>`).join('') : '<div class="mem-row">No major blunders logged yet!</div>'}</div>
-      <div class="mem-card"><strong>Most Blundered Pieces</strong>${pieces.map(([k, v]) => `<div class="mem-row"><span>${k}</span><b>${v}x</b></div>`).join('')}</div>
-      <div class="row"><button id="btn-audit-habits" class="btn ai-btn full">Coach Me on My Habits</button><button id="btn-reset-mem" class="btn">Reset</button></div>
-      <div class="mem-card"><strong>Recent Reviewed Games</strong>${mem.games.slice(0, 8).map((g) => `<div class="mem-row"><span>vs ${g.vs} (${g.result})${g.acc ? ` • ${g.acc}%` : ''}</span><span>${g.blunders}?? ${g.mistakes}?</span></div>`).join('')}</div>`;
+
+      <div class="mem-card">
+        <strong>Weakness Trends</strong>
+        ${habits.length ? habits.map(([k, v]) => `
+          <div class="mem-row">
+            <span class="tr-hab-name">${esc(k)} <b>(${v}x)</b> ${renderTrendPill(tr && tr.habitTrends[k])}</span>
+            ${drillHabits.has(k) ? `<button class="mini-btn tr-drill-btn" data-habit="${esc(k)}">🎯 Drill</button>` : ''}
+          </div>`).join('') : '<div class="mem-row">No major blunders logged yet!</div>'}
+      </div>
+
+      <div class="mem-card"><strong>Most Blundered Pieces</strong>${pieces.map(([k, v]) => `<div class="mem-row"><span>${esc(k)}</span><b>${v}x</b></div>`).join('')}</div>
+      <div class="row"><button id="btn-audit-habits" class="btn ai-btn full">📈 Progress & Audit</button><button id="btn-reset-mem" class="btn">Reset</button></div>
+      <div class="mem-card"><strong>Recent Reviewed Games</strong>${mem.games.slice(0, 8).map((g) => `<div class="mem-row"><span>vs ${esc(g.vs)} (${esc(g.result)})${g.acc != null ? ` • ${g.acc}%` : ''}</span><span>${g.blunders}?? ${g.mistakes}?</span></div>`).join('')}</div>
+    `;
+
+    box.querySelectorAll('.tr-drill-btn').forEach((b) => {
+      b.onclick = () => jumpToHabitDrill(b.dataset.habit);
+    });
     $('btn-reset-mem').onclick = () => { if (confirm('Clear all game memory?')) { window.App.Memory.clear(); renderMemory(); } };
-    $('btn-audit-habits').onclick = () => { setDrawerTab('general'); sendGeneral('Audit my repeated mistakes and stats'); };
+    $('btn-audit-habits').onclick = () => { setDrawerTab('general'); sendGeneral('Am I improving? Show my progress trend'); };
   }
 
   function renderQuickPrompts() {
     const bar = $('chat-quick');
     if (!bar || !window.App.Explainer) return;
     bar.innerHTML = window.App.Explainer.QUICK_PROMPTS
-      .map((q) => `<button class="pz-chip" data-q="${q.text}">${q.label}</button>`).join('');
-    bar.querySelectorAll('button').forEach((b) => {
-      b.onclick = () => sendGeneral(b.dataset.q);
-    });
+      .map((q) => `<button class="pz-chip" data-q="${esc(q.text)}">${esc(q.label)}</button>`).join('');
+    bar.querySelectorAll('button').forEach((b) => { b.onclick = () => sendGeneral(b.dataset.q); });
   }
 
   function renderChat() {
@@ -266,17 +317,13 @@
   async function sendGeneral(text) {
     V.unlock();
     const persona = getPersona();
-    const provider = getProvider();
     const hasKey = !!(localStorage.getItem('shess_api_key') || '').trim();
 
-    if (provider === 'local' || !hasKey) {
-      const reply = window.App.Explainer
-        ? window.App.Explainer.answerChat(text, st, persona)
-        : 'Local coach ready.';
+    if (getProvider() === 'local' || !hasKey) {
+      const reply = window.App.Explainer ? window.App.Explainer.answerChat(text, st, persona) : 'Local coach ready.';
       generalLog.push({ role: 'user', text }, { role: 'assistant', text: reply });
       localStorage.setItem('shess_gen_log', JSON.stringify(generalLog.slice(-30)));
-      renderChat();
-      V.speak(reply);
+      renderChat(); V.speak(reply);
       return;
     }
 

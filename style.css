@@ -266,3 +266,18 @@ input, textarea, select { width: 100%; background: var(--bg); color: var(--text)
   display: flex; gap: 6px; overflow-x: auto; padding: 6px 12px 2px;
   border-top: 1px solid var(--border); scrollbar-width: none;
 }
+/* Progress & Trend Tracker */
+.tr-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 8px; }
+.tr-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.tr-stat { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 6px 7px; text-align: center; }
+.tr-val { font-size: 13.5px; font-weight: 800; margin-top: 2px; display: flex; justify-content: center; align-items: center; gap: 4px; flex-wrap: wrap; }
+.tr-pill { font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 99px; white-space: nowrap; }
+.tr-pill.good { background: #14532d; color: #86efac; }
+.tr-pill.bad { background: #7f1d1d; color: #fca5a5; }
+.tr-pill.flat { background: #1e293b; color: #94a3b8; }
+.tr-spark { display: flex; align-items: flex-end; gap: 5px; height: 54px; margin-top: 10px; padding: 6px 6px 2px; background: var(--bg); border-radius: 8px; border: 1px solid var(--border); }
+.tr-bar-col { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; }
+.tr-bar { width: 100%; max-width: 22px; border-radius: 3px 3px 0 0; min-height: 4px; }
+.tr-bar-col span { font-size: 9px; color: var(--muted); }
+.tr-hab-name { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.tr-drill-btn { flex-shrink: 0; background: #312e81; border-color: #6366f1; color: #e0e7ff; }

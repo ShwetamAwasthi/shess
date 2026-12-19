@@ -5,10 +5,10 @@ window.App.Explainer = (function () {
   const MAT_VALS = { p: 1, n: 3, b: 3, r: 5, q: 9 };
 
   const QUICK_PROMPTS = [
+    { label: '📈 Progress', text: 'Am I improving? Show my progress trend' },
     { label: '🔍 Audit Habits', text: 'Audit my repeated mistakes and stats' },
     { label: '♟ This Move', text: 'Explain the current move in detail' },
-    { label: '📋 Study Plan', text: 'Build my personalized training plan' },
-    { label: '🎯 Fix #1 Leak', text: 'How do I fix my biggest weakness?' }
+    { label: '📋 Study Plan', text: 'Build my personalized training plan' }
   ];
 
   function countMat(fen, color) {
@@ -50,18 +50,10 @@ window.App.Explainer = (function () {
   function inspectMove(sub) {
     const info = {
       mateDelivered: (sub.playedSan || '').includes('#'),
-      missedMate: false,
-      walkedMate: false,
-      refMove: '',
-      hungPiece: '',
-      hungSq: '',
-      refCheck: false,
-      bestCap: '',
-      bestCheck: false,
-      bestCastle: false,
-      bestFork: null,
-      endgameThrow: false,
-      opening: (sub.moveNum || 0) <= 10,
+      missedMate: false, walkedMate: false,
+      refMove: '', hungPiece: '', hungSq: '', refCheck: false,
+      bestCap: '', bestCheck: false, bestCastle: false, bestFork: null,
+      endgameThrow: false, opening: (sub.moveNum || 0) <= 10,
       repeat: window.App.Memory ? window.App.Memory.matchRepeat(sub) : ''
     };
 
@@ -126,7 +118,8 @@ window.App.Explainer = (function () {
     }
 
     if (sub.cls === 'best') {
-      const bonus = d.bestFork ? (p === 'desi' ? ` ${d.bestFork.join(' aur ')} par tagda fork!` : ` Forks the ${d.bestFork.join(' and ')}!`) : d.bestCap ? (p === 'desi' ? ` Seedha ${d.bestCap} uda diya.` : ` Wins the ${d.bestCap}.`)
+      const bonus = d.bestFork ? (p === 'desi' ? ` ${d.bestFork.join(' aur ')} par tagda fork!` : ` Forks the ${d.bestFork.join(' and ')}!`)
+        : d.bestCap ? (p === 'desi' ? ` Seedha ${d.bestCap} uda diya.` : ` Wins the ${d.bestCap}.`)
         : d.bestCastle ? (p === 'desi' ? ' King safe ho gaya aur rook activate!' : ' Secures your king and activates the rook.')
         : d.bestCheck ? (p === 'desi' ? ' Zabardast check se tempo mil gaya.' : ' Keeps the initiative with check.')
         : '';
@@ -144,7 +137,6 @@ window.App.Explainer = (function () {
       return `Good move with **${m}** (${ev}).${alt}`;
     }
 
-    // Inaccuracy / Mistake / Blunder reason
     let whyDesi = '', whyEng = '';
     if (d.walkedMate) {
       whyDesi = `**${m}** khel ke seedha forced mate mein ghus gaye (${ev})!`;
@@ -154,7 +146,7 @@ window.App.Explainer = (function () {
       whyEng = `**${m}** misses a forced checkmate right on the board.`;
     } else if (d.hungPiece && d.refMove) {
       whyDesi = `**${m}** se tera ${d.hungPiece} (${d.hungSq}) free mein gaya — opponent **${d.refMove}** maar lega (${ev})!`;
-      whyEng = `**${m}** drops your ${d.hungPiece} on${d.hungSq} to **${d.refMove}** (${ev}).`;
+      whyEng = `**${m}** drops your ${d.hungPiece} on ${d.hungSq} to **${d.refMove}** (${ev}).`;
     } else if (d.endgameThrow) {
       whyDesi = `Jeeta hua endgame **${m}** se slip ho gaya (${ev})!`;
       whyEng = `**${m}** lets a winning material-up endgame slip (${ev}).`;
@@ -169,7 +161,6 @@ window.App.Explainer = (function () {
       whyEng = `**${m}** is a ${sub.label.toLowerCase()} (${ev})${d.refMove ? `, letting the opponent answer with **${d.refMove}**` : ''}.`;
     }
 
-    // Best move recommendation
     let fixDesi = '', fixEng = '';
     if (d.bestFork) {
       fixDesi = `Seedha **${b}** khelna tha — ${d.bestFork.join(' aur ')} par fork lagta (${line}).`;
@@ -185,9 +176,13 @@ window.App.Explainer = (function () {
       fixEng = `**${b}** with check was best to seize the initiative (${line}).`;
     } else {
       fixDesi = `Yahan **${b}** best tha (${line}).`;
-      fixEng = `Best was **${b}** (${line}).`; }  if (p === 'desi') return `${whyDesi} ${fixDesi}${repNote}`;
+      fixEng = `Best was **${b}** (${line}).`;
+    }
+
+    if (p === 'desi') return `${whyDesi} ${fixDesi}${repNote}`;
     if (p === 'brutal') return `Stop doing this: ${whyEng} ${fixEng}${repNote}`;
-    if (p === 'hype') return `OH NO! ${whyEng}${fixEng}${repNote}`; return `${whyEng} ${fixEng}${repNote}`;
+    if (p === 'hype') return `OH NO! ${whyEng} ${fixEng}${repNote}`;
+    return `${whyEng} ${fixEng}${repNote}`;
   }
 
   function habitAdvice(habit, isDesi) {
@@ -222,11 +217,34 @@ window.App.Explainer = (function () {
     const isDesi = (persona || 'desi') === 'desi';
     const mem = window.App.Memory ? window.App.Memory.load() : null;
     const ds = window.App.Memory ? window.App.Memory.getDrillStats() : { total: 0, mastered: 0, due: 0 };
+    const tr = window.App.Memory && window.App.Memory.getTrends ? window.App.Memory.getTrends() : null;
     const topH = mem ? window.App.Memory.topEntries(mem.habits, 3) : [];
     const topPc = mem ? window.App.Memory.topEntries(mem.pieces, 2) : [];
     const saved = window.App.Library ? window.App.Library.load() : [];
 
-    // 1. Current move explanation
+    // 1. Progress & Trend Report
+    if (/(progress|trend|improving|better|worse|graph)/.test(q)) {
+      if (!tr || tr.total < 2) {
+        return isDesi
+          ? 'Trend dekhne ke liye kam se kam 2 games analyze kar bhai — phir main tera accuracy aur blunder graph compare kar dunga!'
+          : 'Analyze at least 2 games so I can compare your recent accuracy, mistake rate, and habit trends!';
+      }
+      const improving = Object.entries(tr.habitTrends).filter(([, v]) => v.status === 'improving').map(([k]) => k);
+      const worsening = Object.entries(tr.habitTrends).filter(([, v]) => v.status === 'worse').map(([k]) => k);
+      const accLine = tr.accDelta !== null
+        ? `Accuracy: ${tr.prevAcc.toFixed(1)}% -> ${tr.recentAcc.toFixed(1)}% (${tr.accDelta >= 0 ? '+' : ''}${tr.accDelta}%)`
+        : 'Accuracy: analyze fresh games to compare';
+      const errLine = tr.errDelta !== null
+        ? `Mistakes/game: ${tr.prevErr.toFixed(1)} -> ${tr.recentErr.toFixed(1)} (${tr.errDelta <= 0 ? 'Improving!' : 'Needs focus'})`
+        : '';
+
+      if (isDesi) {
+        return `Tera Progress Report (Last ${tr.win} vs Prev ${tr.win} games):\n\n• ${accLine}\n• ${errLine}\n• Drills Mastered: ${ds.mastered}/${ds.total}\n${improving.length ? `• Fix ho raha hai: ${improving.join(', ')}\n` : ''}${worsening.length ? `• Dhyan de (badh raha hai): ${worsening.join(', ')}` : '• Koi habit worsen nahi hui — keep grinding!'}`;
+      }
+      return `Progress Report (Last ${tr.win} vs Prev ${tr.win} games):\n\n• ${accLine}\n• ${errLine}\n• Drills Mastered: ${ds.mastered}/${ds.total}\n${improving.length ? `• Improving: ${improving.join(', ')}\n` : ''}${worsening.length ? `• Needs Work: ${worsening.join(', ')}` : '• No habits trending worse—keep it up!'}`;
+    }
+
+    // 2. Current move explanation
     if (/(this move|current|position|why|explain|board|best move)/.test(q)) {
       const sub = st && st.subtitles && st.subtitles[st.ply];
       if (!sub || sub.isBookmark) {
@@ -241,46 +259,43 @@ window.App.Explainer = (function () {
       return `${core}${extra.length ? '\n\n' + extra.join('\n') : ''}`;
     }
 
-    // 2. Study plan / training routine
-    if (/(plan|study|routine|train|improve|fix)/.test(q)) {
+    // 3. Study plan / training routine
+    if (/(plan|study|routine|train|fix)/.test(q)) {
       const leak = topH[0] ? topH[0][0] : 'Tactical oversights';
       const tip = habitAdvice(leak, isDesi);
       const unlearned = saved.filter((x) => !x.done).length;
       if (isDesi) {
-        return `Tera Custom Shess Training Plan:\n\n1. #1 Leak Fix (${leak}):${tip}\n2. Personal Drills: Puzzles tab mein 🎯 My Drills khol — abhi ${ds.due} drills due hain (${ds.mastered}/${ds.total} mastered).\n3. Saved Vault: Tere paas ${unlearned} unlearned bookmarks hain — roz 2 positions board par replay kar.`;
+        return `Tera Custom Shess Training Plan:\n\n1. #1 Leak Fix (${leak}): ${tip}\n2. Personal Drills: Puzzles tab mein 🎯 My Drills khol — abhi ${ds.due} drills due hain (${ds.mastered}/${ds.total} mastered).\n3. Saved Vault: Tere paas ${unlearned} unlearned bookmarks hain — roz 2 positions board par replay kar.`;
       }
-      return `Your Personalized Shess Training Plan:\n\n1. Fix #1 Weakness (${leak}):${tip}\n2. Blunder Drills: Open Puzzles -> 🎯 My Drills (${ds.due} due now, ${ds.mastered}/${ds.total} mastered).\n3. Saved Review: Replay 2 of your ${unlearned} unlearned bookmarks on the board before playing live games.`;
+      return `Your Personalized Shess Training Plan:\n\n1. Fix #1 Weakness (${leak}): ${tip}\n2. Blunder Drills: Open Puzzles -> 🎯 My Drills (${ds.due} due now, ${ds.mastered}/${ds.total} mastered).\n3. Saved Review: Replay 2 of your ${unlearned} unlearned bookmarks on the board before playing live games.`;
     }
 
-    // 3. Habit audit / memory / weaknesses
+    // 4. Habit audit / memory / weaknesses
     if (/(habit|weak|audit|mistake|blunder|stat|profile|memory|worst)/.test(q)) {
       if (!mem || !mem.gameIds.length) {
         return isDesi
           ? 'Abhi koi game analyzed nahi hai bhai. "+ Game" se apna Chess.com game lao aur Analyze dabao, phir main tera poora report card nikal dunga!'
           : 'No analyzed games in memory yet. Import a Chess.com game and tap Analyze so I can diagnose your recurring habits.';
       }
-      const accs = mem.games.map((g) => g.acc).filter((a) => typeof a === 'number');
-      const avgAcc = accs.length ? (accs.reduce((a, b) => a + b, 0) / accs.length).toFixed(1) + '%' : 'N/A';
+      const avgAcc = tr && tr.avgAcc !== null ? tr.avgAcc.toFixed(1) + '%' : 'N/A';
       const hList = topH.length ? topH.map(([k, v], i) => `${i + 1}. ${k} (${v}x)`).join('\n') : 'No repeated blunders yet!';
       const pcTxt = topPc.length ? topPc.map(([k, v]) => `${k} (${v}x)`).join(', ') : 'None';
       const tip = topH[0] ? habitAdvice(topH[0][0], isDesi) : '';
 
       if (isDesi) {
-        return `Tera Memory Report (${mem.gameIds.length} games • Avg Accuracy: ${avgAcc}):\n\nTop Repeated Leaks:\n${hList}\n\nWorst Phase: Opening${mem.phases.opening} • Mid ${mem.phases.middlegame} • Endgame ${mem.phases.endgame}\nMost Blundered Pieces: ${pcTxt}\nDrills Mastered:${ds.mastered}/${ds.total}\n\nAction Tip:${tip}`;
+        return `Tera Memory Report (${mem.gameIds.length} games • Avg Accuracy: ${avgAcc}):\n\nTop Repeated Leaks:\n${hList}\n\nWorst Phase: Opening ${mem.phases.opening} • Mid ${mem.phases.middlegame} • Endgame ${mem.phases.endgame}\nMost Blundered Pieces: ${pcTxt}\nDrills Mastered: ${ds.mastered}/${ds.total}\n\nAction Tip: ${tip}`;
       }
-      return `Memory Audit (${mem.gameIds.length} games • Avg Accuracy: ${avgAcc}):\n\nTop Recurring Mistakes:\n${hList}\n\nMistakes by Phase: Opening${mem.phases.opening} • Mid ${mem.phases.middlegame} • Endgame ${mem.phases.endgame}\nMost Blundered Pieces: ${pcTxt}\nDrills Mastered:${ds.mastered}/${ds.total}\n\nFocus Tip:${tip}`;
+      return `Memory Audit (${mem.gameIds.length} games • Avg Accuracy: ${avgAcc}):\n\nTop Recurring Mistakes:\n${hList}\n\nMistakes by Phase: Opening ${mem.phases.opening} • Mid ${mem.phases.middlegame} • Endgame ${mem.phases.endgame}\nMost Blundered Pieces: ${pcTxt}\nDrills Mastered: ${ds.mastered}/${ds.total}\n\nFocus Tip: ${tip}`;
     }
 
-    // 4. Phase-specific advice
     if (/(endgame|rook|pawn)/.test(q)) return habitAdvice('endgame', isDesi);
     if (/(opening|castle|develop)/.test(q)) return habitAdvice('opening', isDesi);
     if (/(mate|check|tactic|fork|pin)/.test(q)) return habitAdvice('mate', isDesi);
 
-    // 5. Helpful default
     const topTxt = topH[0] ? `${topH[0][0]} (${topH[0][1]}x)` : (isDesi ? 'abhi games analyze karo' : 'analyze a game first');
     return isDesi
-      ? `Main offline Smart Local Coach mode mein hoon (zero API limits!). Abhi tera top focus area hai: ${topTxt}.\n\nUpar wale quick buttons dabao (Audit Habits, This Move, Study Plan, ya Fix #1 Leak) ya endgame/opening tips pooch!`
-      : `Running in 100% key-free Smart Local Coach mode. Your current top focus is: ${topTxt}.\n\nTap a quick button below to audit your habits, inspect the current move, or get a study plan.`;
+      ? `Smart Local Coach mode ON (zero API limits!). Abhi tera top focus area hai: ${topTxt}.\n\nNeeche quick buttons dabao (Progress, Audit Habits, This Move, ya Study Plan)!`
+      : `Running in 100% key-free Smart Local Coach mode. Your top focus is: ${topTxt}.\n\nTap a quick button below for your Progress Trend, Habit Audit, or Study Plan.`;
   }
 
   return { explainMove, answerChat, QUICK_PROMPTS };
