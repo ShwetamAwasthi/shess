@@ -27,18 +27,14 @@
     return V.getPersona ? V.getPersona() : (localStorage.getItem('shess_persona_v2') || 'desi');
   }
 
-  function formatLocalSub(sub, persona) {
+  function getProvider() {
+    return localStorage.getItem('shess_provider_v2') || 'local';
+  }
+
+  function localExplain(sub, persona) {
     if (!sub) return '';
-    if (persona !== 'desi') return sub.text;
-    const p = sub.playedSan || 'ye move';
-    const b = sub.bestSan || '';
-    const ev = sub.evalAfter || '';
-    if (sub.cls === 'best') return `Kya baat hai! **${p}** bilkul best move hai (${ev}).`;
-    if (sub.cls === 'good') return `Sahi move hai **${p}** (${ev}).${b && b !== p ? ` Yahan **${b}** thoda aur sharp tha.` : ''}`;
-    if (sub.cls === 'inaccuracy') return `Thoda loose move tha **${p}** (${ev}). Yahan **${b}** zyada solid rehta.`;
-    if (sub.cls === 'mistake') return `Arey bhai, **${p}** mistake hai (${ev})! Seedha **${b}** khelna tha.`;
-    if (sub.cls === 'blunder') return `Bhai ye kya kar diya?! **${p}** bada blunder hai (${ev})! Yahan **${b}** khelna tha.`;
-    return sub.text;
+    if (window.App.Explainer) return window.App.Explainer.explainMove(sub, persona);
+    return sub.text || '';
   }
 
   function getCachedAi(sub, persona) {
@@ -55,12 +51,18 @@
       : autoMode === 'all' ? 'Auto: Every move' : 'Auto: Off (tap Ask)';
   }
 
-  $('ai-provider').value = localStorage.getItem('shess_provider') || 'gemini';
+  function syncProviderUI() {
+    const isLocal = $('ai-provider').value === 'local';
+    $('ai-key').classList.toggle('hidden', isLocal);
+  }
+
+  $('ai-provider').value = getProvider();
   $('ai-key').value = localStorage.getItem('shess_api_key') || '';
   if ($('coach-persona')) $('coach-persona').value = getPersona();
-  if ($('voice-select')) $('voice-select').value = localStorage.getItem('shess_voice_id') || 'ai:Fenrir';
+  if ($('voice-select')) $('voice-select').value = localStorage.getItem('shess_voice_v2') || 'device';
   $('btn-voice').textContent = voiceOn ? 'Voice: ON' : 'Voice: OFF';
   syncAutoBtn();
+  syncProviderUI();
 
   window.App.setBubble = function (text) {
     const safe = String(text || '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
@@ -79,9 +81,9 @@
   }
 
   async function callLLM(sysPrompt, history) {
-    const provider = localStorage.getItem('shess_provider') || 'gemini';
+    const provider = getProvider();
     const key = (localStorage.getItem('shess_api_key') || '').trim();
-    if (!key) throw new Error('Tap Menu -> Key to add your free API key.');
+    if (provider === 'local' || !key) throw new Error('LOCAL_MODE');
     if (provider === 'gemini') {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(key)}`;
       const res = await fetch(url, {
@@ -113,22 +115,31 @@
     const sub = st.subtitles[ply];
     if (!sub || sub.isBookmark) return;
     const persona = getPersona();
+    const provider = getProvider();
+    const key = (localStorage.getItem('shess_api_key') || '').trim();
+    const localText = localExplain(sub, persona);
+
+    if (provider === 'local' || !key) {
+      window.App.setBubble(localText);
+      V.speak(localText, !!force);
+      return;
+    }
+
     const cached = getCachedAi(sub, persona);
     if (cached && !force) { window.App.setBubble(cached); V.speak(cached); return; }
 
     const repeat = window.App.Memory ? window.App.Memory.matchRepeat(sub) : '';
     const profile = window.App.Memory ? window.App.Memory.getPromptProfile() : '';
     const side = sub.color === 'w' ? 'White' : 'Black';
-    const localText = formatLocalSub(sub, persona);
 
     $('bot-avatar').classList.add('thinking');
-    window.App.setBubble(`${localText} (${persona === 'desi' ? 'Shess Bot soch raha hai...' : 'Shess Bot thinking...'})`);
+    window.App.setBubble(`${localText} (${persona === 'desi' ? 'Shess Bot soch raha hai...' : 'Thinking...'})`);
     const sys = [
       V.PERSONAS[persona] || V.PERSONAS.desi,
       'In 2 short sentences max: (1) explain why the played move got its grade, (2) state the best move here and why it works.',
-      persona === 'desi' ? 'STRICT LANGUAGE RULE: Write the entire subtitle in natural Hinglish (Roman Hindi + English). Do NOT reply in plain English.' : '',
+      persona === 'desi' ? 'STRICT LANGUAGE RULE: Write the entire subtitle in natural Hinglish. Do NOT reply in plain English.' : '',
       'Write moves in plain text only—never use LaTeX or $ symbols.',
-      repeat ? `REPEAT HABIT ALERT: The player repeated this mistake pattern: ${repeat}. Call them out on repeating this!` : '',
+      repeat ? `REPEAT HABIT ALERT: ${repeat}. Call them out on repeating this!` : '',
       profile,
       `Move ${sub.moveNum} (${side}): Played ${sub.playedSan} [${sub.label}], Eval ${sub.evalBefore} -> ${sub.evalAfter}`,
       `Best move: ${sub.bestSan} | Best line: ${sub.bestLine || sub.bestSan} | Refutation: ${sub.refutation || 'N/A'}`
@@ -141,8 +152,8 @@
       sub.aiPersona = persona;
       window.App.saveAnalysisCache();
       if (st.ply === ply) { window.App.setBubble(reply); V.speak(reply); }
-    } catch (err) {
-      if (st.ply === ply) window.App.setBubble(`${localText} (${err.message})`);
+    } catch {
+      if (st.ply === ply) { window.App.setBubble(localText); V.speak(localText); }
     } finally {
       $('bot-avatar').classList.remove('thinking');
     }
@@ -164,15 +175,19 @@
 
     const persona = getPersona();
     const cached = getCachedAi(sub, persona);
+    const display = cached || localExplain(sub, persona);
     setMood(sub.cls);
-    window.App.setBubble(cached || formatLocalSub(sub, persona));
+    window.App.setBubble(display);
 
     const isErr = sub.cls === 'mistake' || sub.cls === 'blunder';
     const shouldAuto = autoMode === 'all' || (autoMode === 'mistakes' && isErr);
     if (!shouldAuto) return;
 
-    if (cached) { V.speak(cached); }
-    else if (localStorage.getItem('shess_api_key')) {
+    const provider = getProvider();
+    const hasKey = !!(localStorage.getItem('shess_api_key') || '').trim();
+    if (cached || provider === 'local' || !hasKey) {
+      V.speak(display);
+    } else {
       const targetPly = st.ply;
       debounceTimer = setTimeout(() => { if (st.ply === targetPly) explainPly(targetPly, false); }, 380);
     }
@@ -197,13 +212,24 @@
       <div class="row"><button id="btn-audit-habits" class="btn ai-btn full">Coach Me on My Habits</button><button id="btn-reset-mem" class="btn">Reset</button></div>
       <div class="mem-card"><strong>Recent Reviewed Games</strong>${mem.games.slice(0, 8).map((g) => `<div class="mem-row"><span>vs ${g.vs} (${g.result})${g.acc ? ` • ${g.acc}%` : ''}</span><span>${g.blunders}?? ${g.mistakes}?</span></div>`).join('')}</div>`;
     $('btn-reset-mem').onclick = () => { if (confirm('Clear all game memory?')) { window.App.Memory.clear(); renderMemory(); } };
-    $('btn-audit-habits').onclick = () => { setDrawerTab('general'); sendGeneral('Review my chess memory profile and tell me my top 2 repeated mistakes and how to fix them.'); };
+    $('btn-audit-habits').onclick = () => { setDrawerTab('general'); sendGeneral('Audit my repeated mistakes and stats'); };
+  }
+
+  function renderQuickPrompts() {
+    const bar = $('chat-quick');
+    if (!bar || !window.App.Explainer) return;
+    bar.innerHTML = window.App.Explainer.QUICK_PROMPTS
+      .map((q) => `<button class="pz-chip" data-q="${q.text}">${q.label}</button>`).join('');
+    bar.querySelectorAll('button').forEach((b) => {
+      b.onclick = () => sendGeneral(b.dataset.q);
+    });
   }
 
   function renderChat() {
+    renderQuickPrompts();
     const box = $('coach-messages'); box.innerHTML = '';
     if (!generalLog.length) {
-      box.innerHTML = `<div class="msg assistant">${getPersona() === 'desi' ? 'Shess Bot ready hai bhai! Kuch bhi pooch ya Memory mein jaake apni habits check kar.' : 'Shess Bot ready. Ask anything—or tap "Coach Me on My Habits" in Memory.'}</div>`;
+      box.innerHTML = `<div class="msg assistant">${getPersona() === 'desi' ? 'Shess Bot ready hai bhai! Zero API key mode ON — neeche quick buttons dabao ya kuch bhi pooch!' : 'Shess Bot ready (key-free local mode). Tap a quick prompt below or ask anything!'}</div>`;
       return;
     }
     generalLog.forEach((m, idx) => {
@@ -240,6 +266,20 @@
   async function sendGeneral(text) {
     V.unlock();
     const persona = getPersona();
+    const provider = getProvider();
+    const hasKey = !!(localStorage.getItem('shess_api_key') || '').trim();
+
+    if (provider === 'local' || !hasKey) {
+      const reply = window.App.Explainer
+        ? window.App.Explainer.answerChat(text, st, persona)
+        : 'Local coach ready.';
+      generalLog.push({ role: 'user', text }, { role: 'assistant', text: reply });
+      localStorage.setItem('shess_gen_log', JSON.stringify(generalLog.slice(-30)));
+      renderChat();
+      V.speak(reply);
+      return;
+    }
+
     generalLog.push({ role: 'user', text }, { role: 'assistant', text: persona === 'desi' ? 'Soch raha hoon...' : 'Thinking...' });
     renderChat();
     const p = V.PERSONAS[persona] || V.PERSONAS.desi;
@@ -249,7 +289,12 @@
       generalLog[generalLog.length - 1].text = reply;
       localStorage.setItem('shess_gen_log', JSON.stringify(generalLog.slice(-30)));
       renderChat(); V.speak(reply);
-    } catch (err) { generalLog[generalLog.length - 1].text = 'Error: ' + err.message; renderChat(); }
+    } catch {
+      const fallback = window.App.Explainer ? window.App.Explainer.answerChat(text, st, persona) : 'Offline mode active.';
+      generalLog[generalLog.length - 1].text = fallback;
+      localStorage.setItem('shess_gen_log', JSON.stringify(generalLog.slice(-30)));
+      renderChat(); V.speak(fallback);
+    }
   }
 
   function setDrawerTab(t) {
@@ -266,12 +311,14 @@
   }
 
   function savePrefs() {
-    localStorage.setItem('shess_provider', $('ai-provider').value);
+    localStorage.setItem('shess_provider_v2', $('ai-provider').value);
     localStorage.setItem('shess_api_key', $('ai-key').value.trim());
     if ($('coach-persona')) localStorage.setItem('shess_persona_v2', $('coach-persona').value);
-    if ($('voice-select')) localStorage.setItem('shess_voice_id', $('voice-select').value);
+    if ($('voice-select')) localStorage.setItem('shess_voice_v2', $('voice-select').value);
+    syncProviderUI();
   }
 
+  $('ai-provider').onchange = savePrefs;
   $('btn-auto').onclick = () => {
     autoMode = MODES[(MODES.indexOf(autoMode) + 1) % MODES.length];
     localStorage.setItem('shess_auto', autoMode);
@@ -279,8 +326,8 @@
     if (autoMode === 'off') V.stop();
   };
   $('btn-explain-now').onclick = () => { V.unlock(); explainPly(st.ply, true); };
-  $('btn-speak-now').onclick = $('bot-avatar').onclick = () => { V.unlock(); V.speak($('subtitle-text').textContent); };
-  $('btn-coach').onclick = () => { $('coach-drawer').classList.remove('hidden'); if (!localStorage.getItem('shess_api_key')) $('coach-settings').classList.remove('hidden'); setDrawerTab(drawerTab); };
+  $('btn-speak-now').onclick = $('bot-avatar').onclick = () => { V.unlock(); V.speak($('subtitle-text').textContent, true); };
+  $('btn-coach').onclick = () => { $('coach-drawer').classList.remove('hidden'); setDrawerTab(drawerTab); };
   $('btn-close-coach').onclick = () => $('coach-drawer').classList.add('hidden');
   $('tab-memory').onclick = () => setDrawerTab('memory');
   if ($('tab-saved')) $('tab-saved').onclick = () => setDrawerTab('saved');
@@ -292,7 +339,7 @@
       savePrefs();
       if (id === 'coach-persona' && st.subtitles[st.ply] && !st.subtitles[st.ply].isBookmark) {
         const sub = st.subtitles[st.ply];
-        window.App.setBubble(getCachedAi(sub, getPersona()) || formatLocalSub(sub, getPersona()));
+        window.App.setBubble(getCachedAi(sub, getPersona()) || localExplain(sub, getPersona()));
       }
     };
   });

@@ -92,7 +92,7 @@
     </div>
   </div>
 
-  <!-- Menu Drawer: Memory / Saved / Bot Chat / API Key -->
+  <!-- Menu Drawer: Memory / Saved / Bot Chat / Settings -->
   <div id="coach-drawer" class="drawer hidden">
     <div class="drawer-head">
       <div class="tabs">
@@ -102,32 +102,33 @@
       </div>
       <div class="top-actions">
         <button id="btn-voice" class="btn">Voice: ON</button>
-        <button id="btn-settings" class="btn">Key</button>
+        <button id="btn-settings" class="btn">Settings</button>
         <button id="btn-close-coach" class="btn">X</button>
       </div>
     </div>
 
     <div id="coach-settings" class="settings-box hidden">
       <select id="ai-provider">
-        <option value="gemini">Gemini 3.5 Flash-Lite (Google AI Studio)</option>
-        <option value="groq">Llama 3.3 70B (Groq)</option>
+        <option value="local">Coach: Smart Local (Free • No API Key)</option>
+        <option value="gemini">Coach: Gemini 3.5 Flash-Lite (Optional Key)</option>
+        <option value="groq">Coach: Llama 3.3 70B Groq (Optional Key)</option>
       </select>
-      <input id="ai-key" type="password" placeholder="Paste your API key here" />
+      <input id="ai-key" type="password" placeholder="Optional API key (only for Gemini/Groq)" />
       <select id="coach-persona">
-        <option value="desi">Coach: Desi Roast (Hinglish)</option>
-        <option value="standard">Coach: Sharp & Friendly</option>
-        <option value="brutal">Coach: Brutally Honest</option>
-        <option value="hype">Coach: Tournament Hype</option>
+        <option value="desi">Persona: Desi Roast (Hinglish)</option>
+        <option value="standard">Persona: Sharp & Friendly</option>
+        <option value="brutal">Persona: Brutally Honest</option>
+        <option value="hype">Persona: Tournament Hype</option>
       </select>
       <div class="row">
         <select id="voice-select">
-          <option value="ai:Fenrir">Voice: Fenrir (Deep Male AI)</option>
-          <option value="ai:Charon">Voice: Charon (Sharp Male AI)</option>
-          <option value="ai:Puck">Voice: Puck (Witty Male AI)</option>
-          <option value="ai:Orus">Voice: Orus (Firm Coach Male AI)</option>
-          <option value="ai:Algenib">Voice: Algenib (Raspy Roast Male AI)</option>
-          <option value="ai:Kore">Voice: Kore (Female AI)</option>
-          <option value="device">Voice: Phone Default (Offline)</option>
+          <option value="device">Voice: Phone Voice (Free • Offline)</option>
+          <option value="ai:Fenrir">Voice: Fenrir (Gemini Key)</option>
+          <option value="ai:Charon">Voice: Charon (Gemini Key)</option>
+          <option value="ai:Puck">Voice: Puck (Gemini Key)</option>
+          <option value="ai:Orus">Voice: Orus (Gemini Key)</option>
+          <option value="ai:Algenib">Voice: Algenib (Gemini Key)</option>
+          <option value="ai:Kore">Voice: Kore (Gemini Key)</option>
         </select>
         <button id="btn-test-voice" class="btn">Test 🔊</button>
       </div>
@@ -142,6 +143,7 @@
 
     <div id="chat-area" class="chat-area hidden">
       <div id="coach-messages" class="chat-log"></div>
+      <div id="chat-quick" class="chat-quick"></div>
       <div class="chat-input-row">
         <input id="coach-input" type="text" placeholder="Ask Shess Bot anything..." />
         <button id="btn-send-coach" class="btn accent">Send</button>
@@ -162,6 +164,7 @@
   <script src="./board.js"></script>
   <script src="./engine.js"></script>
   <script src="./voice.js"></script>
+  <script src="./explainer.js"></script>
   <script src="./library.js"></script>
   <script src="./coach.js"></script>
   <script src="./play.js"></script>
